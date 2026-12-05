@@ -16,7 +16,7 @@ import type {
   UnitName,
 } from './circularFlowModel'
 import { validateModel } from './circularFlowValidation'
-import './CircularFlowPage.css'
+import './index.css'
 
 /** 圖面上繪出的 8 條路徑。 */
 const DIAGRAM_PATHS: { id: string; kind: FlowKind; d: string }[] = [

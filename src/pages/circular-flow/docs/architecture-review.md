@@ -16,7 +16,7 @@
 ## A. 把模擬時鐘收進一個 deep module
 
 - **涉及檔案**:
-  - `CircularFlowPage.tsx`:rAF 迴圈、`simRef`/`pausedRef`、`togglePause`、`reset`、`MAX_FRAME_MS`。
+  - `index.tsx`(頁面):rAF 迴圈、`simRef`/`pausedRef`、`togglePause`、`reset`、`MAX_FRAME_MS`。
   - `circularFlowModel.ts`:`arrivals`、`dotProgress`。
 - **問題**:
   - 這些規則散在頁面的 rAF closure 裡,而且都沒有測試:
@@ -39,7 +39,7 @@
 ## B. 圖面路徑:一條路徑的事實只寫一次
 
 - **涉及檔案**:
-  - `CircularFlowPage.tsx`:`DIAGRAM_PATHS`(id、kind、`d`)、`UNIT_LAYOUT`、`FLOW_LABELS`(只靠座標對應路徑)。
+  - `index.tsx`(頁面):`DIAGRAM_PATHS`(id、kind、`d`)、`UNIT_LAYOUT`、`FLOW_LABELS`(只靠座標對應路徑)。
   - `circularFlowModel.ts`:`paths`(kind、from/to)。
   - `circularFlowValidation.ts`:只收 id 清單。
   - `circularFlowValidation.test.ts`:第四份 id 清單。
@@ -60,7 +60,7 @@
 - **涉及檔案**:
   - `circularFlowModel.ts`:`pairs: [UnitName, string][]`、`flows: Record<string, Flow>`,以及 `advance` 裡的 `flowsOf` 與非空斷言 `!`。
   - `circularFlowValidation.ts`:重新 join、`directionMatches`。
-  - `CircularFlowPage.tsx`:頁面自己算守恆。
+  - `index.tsx`(頁面):頁面自己算守恆。
 - **問題**:
   - 一筆交易要從三處用字串鍵拼起來:經濟單位的 flows、paths、transactions。
   - `advance` 與 `validateModel` 各拼一次。
@@ -76,7 +76,7 @@
 
 ## D. 圓點軌跡 adapter
 
-- **涉及檔案**:`CircularFlowPage.tsx` 的 `lengthOf`、`placeDot`,以及 `dotRefs` 的字串鍵 `` `${i}-goods` ``。
+- **涉及檔案**:`index.tsx`(頁面) 的 `lengthOf`、`placeDot`,以及 `dotRefs` 的字串鍵 `` `${i}-goods` ``。
 - **問題**:
   - 圓點定位依賴 SVG 的 `getTotalLength`/`getPointAtLength`。jsdom 沒有這兩個 API,目前只能靜默降級(長度回 0、圓點隱藏)。
   - 路徑 id 寫錯時,正式環境也一樣靜默。

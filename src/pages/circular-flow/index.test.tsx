@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { CIRCULAR_FLOW_MODEL } from './circularFlowModel'
-import { CircularFlowView } from './CircularFlowPage'
+import { CircularFlowView } from './index'
 
 const diagram = () => screen.getByRole('img', { name: '經濟循環流量圖' })
 const diagramUnit = (name: string) => within(diagram()).getByRole('button', { name })

@@ -30,19 +30,20 @@ This repo is **multi-context**: `GLOSSARY-MAP.md` at the root points at one `GLO
         │   │   ├── spec.md            ← consolidated spec (from issues)
         │   │   ├── architecture-review.md  ← deepening candidates, known issues
         │   │   └── adr/               ← context decisions (created lazily)
-        │   ├── index.ts               ← entry point: re-exports the page only
-        │   └── *.ts / *.tsx / *.css   ← page, model, validation, tests
+        │   ├── index.tsx / .css / .test.tsx  ← entry point: the page itself
+        │   └── *.ts                   ← model, validation, tests
         └── transfer-line/             ← context: 移轉線模型 (Diagram page)
             ├── GLOSSARY.md
             ├── docs/                  ← created lazily (spec, adr, ...)
-            ├── index.ts               ← entry point: re-exports the page only
-            └── *.ts / *.tsx           ← page, model, tests
+            ├── index.tsx              ← entry point: the page itself
+            └── *.ts                   ← model, tests
 ```
 
 Conventions:
 
 - A new model gets its own folder under `src/pages/<context>/` with a `GLOSSARY.md`, and a row in `GLOSSARY-MAP.md`.
-- Each context folder has an `index.ts` entry point that only re-exports the page (`export { default } from './<Name>Page'`). Code outside the folder (e.g. `App.tsx`) imports the folder (`./pages/<context>`), never its internal files. Keep page files named after the page (`CircularFlowPage.tsx`), not `index.tsx`. Tests inside the folder may import internal files directly.
+- Each context folder's page lives in `index.tsx` (default export is the page; keep the component function named after the page, e.g. `function CircularFlowPage`). Its stylesheet and test follow the same name: `index.css`, `index.test.tsx`. No separate re-export file.
+- Code outside the folder (e.g. `App.tsx`) imports the folder (`./pages/<context>`), never its internal files. Tests inside the folder may import internal files directly.
 - Context docs go in `src/pages/<context>/docs/`: `spec.md` for the consolidated spec, `architecture-review.md` for review output, `adr/NNNN-<slug>.md` for decisions. Create files only when there is content.
 - Shell pages (`HomePage`, `NotFoundPage`) stay flat in `src/pages/` and belong to no context.
 

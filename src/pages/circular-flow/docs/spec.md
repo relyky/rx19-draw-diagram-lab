@@ -75,8 +75,7 @@
 
 | 檔案 | 負責 | 測試 |
 |---|---|---|
-| `index.ts` | context 進入點,只匯出頁面;`App.tsx` 從這裡 import | — |
 | `circularFlowModel.ts` | 型別、`CIRCULAR_FLOW_MODEL` 資料(經濟單位、路徑、交易表)、時序常數;純函式 `initialSim`、`advance`(結算與紀錄)、`totals`、`endowments`、`dotProgress` | `circularFlowModel.test.ts` |
 | `circularFlowValidation.ts` | 純函式 `validateModel(model, diagramPathIds)` 回傳 `CheckResult[]` | `circularFlowValidation.test.ts` |
-| `CircularFlowPage.tsx` | `CircularFlowView`(圖面幾何、rAF 迴圈、暫停/重設、選取、側欄)與路由用的 `CircularFlowPage` | `CircularFlowPage.test.tsx`;路由在 `src/App.test.tsx` |
-| `CircularFlowPage.css` | 本頁樣式(`.cf-` 前綴、`cf-dash-flow` 動畫) | — |
+| `index.tsx` | context 進入點(`App.tsx` import 資料夾即取得);`CircularFlowView`(圖面幾何、rAF 迴圈、暫停/重設、選取、側欄)與路由用的 `CircularFlowPage` | `index.test.tsx`;路由在 `src/App.test.tsx` |
+| `index.css` | 本頁樣式(`.cf-` 前綴、`cf-dash-flow` 動畫) | — |
