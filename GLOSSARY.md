@@ -1,4 +1,4 @@
-# CONTEXT
+# GLOSSARY
 
 Diagram Lab 的領域詞彙表。
 
