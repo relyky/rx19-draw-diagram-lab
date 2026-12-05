@@ -10,4 +10,4 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/agents/domain.md`.
+Multi-context: `GLOSSARY-MAP.md` at the repo root points at each context's `GLOSSARY.md` (`src/pages/circular-flow/`, `src/pages/transfer-line/`); context docs (spec, architecture review, ADRs) live in `src/pages/<context>/docs/`. See `docs/agents/domain.md`.

@@ -6,37 +6,42 @@ How the engineering skills should consume this repo's domain documentation when 
 
 - **`GLOSSARY.md`** at the repo root, or
 - **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
+- **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check the context's own `docs/adr/` for context-scoped decisions (in this repo: `src/pages/<context>/docs/adr/`).
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
 
 ## File structure
 
-Single-context repo (most repos):
+This repo is **multi-context**: `GLOSSARY-MAP.md` at the root points at one `GLOSSARY.md` per context. Each context lives in its own folder under `src/pages/`, next to its code.
 
 ```
 /
-├── GLOSSARY.md
-├── docs/adr/
-│   ├── 0001-event-sourced-orders.md
-│   └── 0002-postgres-for-write-model.md
+├── GLOSSARY-MAP.md                    ← index of contexts + shared rules
+├── docs/
+│   ├── agents/                        ← how agent skills consume this repo
+│   └── adr/                           ← system-wide decisions (created lazily)
 └── src/
+    ├── App.tsx                        ← router + nav
+    └── pages/
+        ├── HomePage.tsx, NotFoundPage.tsx   ← shell pages, no context
+        ├── circular-flow/             ← context: 循環流量模型 (Circular Flow page)
+        │   ├── GLOSSARY.md
+        │   ├── docs/
+        │   │   ├── spec.md            ← consolidated spec (from issues)
+        │   │   ├── architecture-review.md  ← deepening candidates, known issues
+        │   │   └── adr/               ← context decisions (created lazily)
+        │   └── *.ts / *.tsx / *.css   ← page, model, validation, tests
+        └── transfer-line/             ← context: 移轉線模型 (Diagram page)
+            ├── GLOSSARY.md
+            ├── docs/                  ← created lazily (spec, adr, ...)
+            └── *.ts / *.tsx           ← page, model, tests
 ```
 
-Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
+Conventions:
 
-```
-/
-├── GLOSSARY-MAP.md
-├── docs/adr/                          ← system-wide decisions
-└── src/
-    ├── ordering/
-    │   ├── GLOSSARY.md
-    │   └── docs/adr/                  ← context-specific decisions
-    └── billing/
-        ├── GLOSSARY.md
-        └── docs/adr/
-```
+- A new model gets its own folder under `src/pages/<context>/` with a `GLOSSARY.md`, and a row in `GLOSSARY-MAP.md`.
+- Context docs go in `src/pages/<context>/docs/`: `spec.md` for the consolidated spec, `architecture-review.md` for review output, `adr/NNNN-<slug>.md` for decisions. Create files only when there is content.
+- Shell pages (`HomePage`, `NotFoundPage`) stay flat in `src/pages/` and belong to no context.
 
 ## Use the glossary's vocabulary
 
