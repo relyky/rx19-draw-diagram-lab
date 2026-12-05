@@ -2,6 +2,7 @@
 
 > 狀態:已實作(commit `fb3fcc8`),來源 issue #4、#5、#6、#7 皆已關閉。
 > 詞彙見 [`../GLOSSARY.md`](../GLOSSARY.md)。視覺與行為參考稿為使用者提供的單檔網頁 `circular-flow-model.html`(不在 repo 內)。
+> 最初參考文章:[經濟循環模型(painpoint.tw)](https://painpoint.tw/map/circular-flow-model)。
 
 ## 1. 頁面與路由(#4)
 
