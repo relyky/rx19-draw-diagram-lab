@@ -163,163 +163,176 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
       </header>
 
       <main className="cf-layout">
-        <section className="cf-card">
-          <div className="cf-toolbar">
-            <button type="button" onClick={togglePause} disabled={!valid}>
-              {paused ? '繼續' : '暫停'}
-            </button>
-            <button type="button" onClick={reset} disabled={!valid}>
-              重設
-            </button>
-            <span role="status" className="cf-status">
-              {valid ? (
-                <>
-                  {paused ? '已暫停' : '運行中'} ・ 模擬時間 <span ref={timeRef} /> 秒
-                </>
-              ) : (
-                '模型檢查未通過，動畫未啟動'
-              )}
-            </span>
-          </div>
+        <div className="cf-main">
+          <section className="cf-card">
+            <div className="cf-toolbar">
+              <button type="button" onClick={togglePause} disabled={!valid}>
+                {paused ? '繼續' : '暫停'}
+              </button>
+              <button type="button" onClick={reset} disabled={!valid}>
+                重設
+              </button>
+              <span role="status" className="cf-status">
+                {valid ? (
+                  <>
+                    {paused ? '已暫停' : '運行中'} ・ 模擬時間 <span ref={timeRef} /> 秒
+                  </>
+                ) : (
+                  '模型檢查未通過，動畫未啟動'
+                )}
+              </span>
+            </div>
 
-          <svg
-            className={`cf-diagram${paused ? ' paused' : ''}`}
-            viewBox="0 0 820 560"
-            role="img"
-            aria-label="經濟循環流量圖"
-          >
-            <defs>
-              <marker
-                id="cf-arrow-goods"
-                viewBox="0 0 10 10"
-                refX="8"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#9a8c18" />
-              </marker>
-              <marker
-                id="cf-arrow-money"
-                viewBox="0 0 10 10"
-                refX="8"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#8f2d22" />
-              </marker>
-              <filter id="cf-card-shadow" x="-10%" y="-10%" width="120%" height="120%">
-                <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000000" floodOpacity="0.06" />
-              </filter>
-            </defs>
-
-            {/* 圖例 */}
-            <g transform="translate(220, 28)">
-              <line x1="0" y1="0" x2="36" y2="0" stroke="#9a8c18" strokeWidth="3.5" strokeLinecap="round" />
-              <circle cx="18" cy="0" r="4" fill="#9a8c18" />
-              <text x="46" y="5" className="cf-legend">
-                實體流 (goods_count)：東西與人力
-              </text>
-              <line x1="290" y1="0" x2="326" y2="0" stroke="#8f2d22" strokeWidth="3" strokeDasharray="6 5" />
-              <circle cx="308" cy="0" r="4" fill="#8f2d22" />
-              <text x="336" y="5" className="cf-legend">
-                貨幣流 (currency)：錢的方向
-              </text>
-            </g>
-
-            {DIAGRAM_PATHS.map(({ id, kind, d }) => (
-              <path
-                key={id}
-                ref={(el) => {
-                  pathRefs.current[id] = el
-                }}
-                data-path={id}
-                className={`cf-flow-${kind}`}
-                d={d}
-                markerEnd={`url(#cf-arrow-${kind})`}
-              />
-            ))}
-
-            {FLOW_LABELS.map((l) => (
-              <text key={l.text} x={l.x} y={l.y} className={`cf-label-${l.kind}`}>
-                {l.text}
-              </text>
-            ))}
-
-            {model.units.map((u) => {
-              const layout = UNIT_LAYOUT[u.name]
-              const h = sim.holdings[u.name]
-              const cx = layout.width / 2
-              return (
-                <g
-                  key={u.name}
-                  className={`cf-diagram-unit${selected === u.name ? ' selected' : ''}`}
-                  transform={`translate(${layout.x}, ${layout.y})`}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={u.name}
-                  aria-pressed={selected === u.name}
-                  onClick={() => toggleSelect(u.name)}
-                  onKeyDown={(e) => activateOnKey(e, () => toggleSelect(u.name))}
+            <svg
+              className={`cf-diagram${paused ? ' paused' : ''}`}
+              viewBox="0 0 820 560"
+              role="img"
+              aria-label="經濟循環流量圖"
+            >
+              <defs>
+                <marker
+                  id="cf-arrow-goods"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
                 >
-                  <rect width={layout.width} height="86" rx="10" className="cf-diagram-unit-box" />
-                  <text x={cx} y="28" className="cf-title">
-                    {u.name}
-                  </text>
-                  <text x={cx} y="48" className="cf-sub">
-                    {layout.sub}
-                  </text>
-                  <text x={cx} y="70" className={`cf-badge${isNegative(h) ? ' neg' : ''}`}>
-                    {`goods ${h.goods_count} · currency ${h.currency}`}
-                  </text>
-                </g>
-              )
-            })}
+                  <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#9a8c18" />
+                </marker>
+                <marker
+                  id="cf-arrow-money"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#8f2d22" />
+                </marker>
+                <filter id="cf-card-shadow" x="-10%" y="-10%" width="120%" height="120%">
+                  <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000000" floodOpacity="0.06" />
+                </filter>
+              </defs>
 
-            {/* 底部註記:文字說明,不參與模擬 */}
-            <text x="410" y="530" className="cf-footnote">
-              <tspan fontWeight="700" fill="#8f2d22">
-                漏出：
-              </tspan>
-              儲蓄、稅、進口（把錢抽離迴圈） ｜{' '}
-              <tspan fontWeight="700" fill="#2b6cb0">
-                注入：
-              </tspan>
-              投資、政府支出、出口（把錢補回迴圈）
-            </text>
+              {/* 圖例 */}
+              <g transform="translate(220, 28)">
+                <line x1="0" y1="0" x2="36" y2="0" stroke="#9a8c18" strokeWidth="3.5" strokeLinecap="round" />
+                <circle cx="18" cy="0" r="4" fill="#9a8c18" />
+                <text x="46" y="5" className="cf-legend">
+                  實體流 (goods_count)：東西與人力
+                </text>
+                <line x1="290" y1="0" x2="326" y2="0" stroke="#8f2d22" strokeWidth="3" strokeDasharray="6 5" />
+                <circle cx="308" cy="0" r="4" fill="#8f2d22" />
+                <text x="336" y="5" className="cf-legend">
+                  貨幣流 (currency)：錢的方向
+                </text>
+              </g>
 
-            <g>
-              {model.transactions.map((tx, i) => (
-                <g key={tx.name}>
-                  <circle
-                    ref={(el) => {
-                      dotRefs.current[`${i}-goods`] = el
-                    }}
-                    r="5.5"
-                    className="cf-dot-goods"
-                    opacity="0"
-                  />
-                  <circle
-                    ref={(el) => {
-                      dotRefs.current[`${i}-money`] = el
-                    }}
-                    r="5"
-                    className="cf-dot-money"
-                    opacity="0"
-                  />
-                </g>
+              {DIAGRAM_PATHS.map(({ id, kind, d }) => (
+                <path
+                  key={id}
+                  ref={(el) => {
+                    pathRefs.current[id] = el
+                  }}
+                  data-path={id}
+                  className={`cf-flow-${kind}`}
+                  d={d}
+                  markerEnd={`url(#cf-arrow-${kind})`}
+                />
               ))}
-            </g>
-          </svg>
 
-          <p className={`cf-note ${conserved ? 'ok' : 'bad'}`}>
-            守恆檢查：Σ goods_count {current.goods_count}（基準 {baseTotals.goods_count}）｜ Σ
-            currency {current.currency}（基準 {baseTotals.currency}）｜ {conserved ? '通過 ✓' : '不守恆 ✗'}
-          </p>
-        </section>
+              {FLOW_LABELS.map((l) => (
+                <text key={l.text} x={l.x} y={l.y} className={`cf-label-${l.kind}`}>
+                  {l.text}
+                </text>
+              ))}
+
+              {model.units.map((u) => {
+                const layout = UNIT_LAYOUT[u.name]
+                const h = sim.holdings[u.name]
+                const cx = layout.width / 2
+                return (
+                  <g
+                    key={u.name}
+                    className={`cf-diagram-unit${selected === u.name ? ' selected' : ''}`}
+                    transform={`translate(${layout.x}, ${layout.y})`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={u.name}
+                    aria-pressed={selected === u.name}
+                    onClick={() => toggleSelect(u.name)}
+                    onKeyDown={(e) => activateOnKey(e, () => toggleSelect(u.name))}
+                  >
+                    <rect width={layout.width} height="86" rx="10" className="cf-diagram-unit-box" />
+                    <text x={cx} y="28" className="cf-title">
+                      {u.name}
+                    </text>
+                    <text x={cx} y="48" className="cf-sub">
+                      {layout.sub}
+                    </text>
+                    <text x={cx} y="70" className={`cf-badge${isNegative(h) ? ' neg' : ''}`}>
+                      {`goods ${h.goods_count} · currency ${h.currency}`}
+                    </text>
+                  </g>
+                )
+              })}
+
+              {/* 底部註記:文字說明,不參與模擬 */}
+              <text x="410" y="530" className="cf-footnote">
+                <tspan fontWeight="700" fill="#8f2d22">
+                  漏出：
+                </tspan>
+                儲蓄、稅、進口（把錢抽離迴圈） ｜{' '}
+                <tspan fontWeight="700" fill="#2b6cb0">
+                  注入：
+                </tspan>
+                投資、政府支出、出口（把錢補回迴圈）
+              </text>
+
+              <g>
+                {model.transactions.map((tx, i) => (
+                  <g key={tx.name}>
+                    <circle
+                      ref={(el) => {
+                        dotRefs.current[`${i}-goods`] = el
+                      }}
+                      r="5.5"
+                      className="cf-dot-goods"
+                      opacity="0"
+                    />
+                    <circle
+                      ref={(el) => {
+                        dotRefs.current[`${i}-money`] = el
+                      }}
+                      r="5"
+                      className="cf-dot-money"
+                      opacity="0"
+                    />
+                  </g>
+                ))}
+              </g>
+            </svg>
+
+            <p className={`cf-note ${conserved ? 'ok' : 'bad'}`}>
+              守恆檢查：Σ goods_count {current.goods_count}（基準 {baseTotals.goods_count}）｜ Σ
+              currency {current.currency}（基準 {baseTotals.currency}）｜ {conserved ? '通過 ✓' : '不守恆 ✗'}
+            </p>
+          </section>
+
+          <section className="cf-card" aria-labelledby="cf-log-heading">
+            <h2 id="cf-log-heading">最近交易</h2>
+            <ol className="cf-log">
+              {sim.log.length === 0 ? (
+                <li className="muted">尚無交易</li>
+              ) : (
+                sim.log.map((entry) => <li key={entry.id}>{formatLogEntry(entry)}</li>)
+              )}
+            </ol>
+          </section>
+        </div>
 
         <aside className="cf-side">
           <section className="cf-card" aria-labelledby="cf-units-heading">
@@ -369,17 +382,6 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                 </li>
               ))}
             </ul>
-          </section>
-
-          <section className="cf-card" aria-labelledby="cf-log-heading">
-            <h2 id="cf-log-heading">最近交易</h2>
-            <ol className="cf-log">
-              {sim.log.length === 0 ? (
-                <li className="muted">尚無交易</li>
-              ) : (
-                sim.log.map((entry) => <li key={entry.id}>{formatLogEntry(entry)}</li>)
-              )}
-            </ol>
           </section>
         </aside>
       </main>
