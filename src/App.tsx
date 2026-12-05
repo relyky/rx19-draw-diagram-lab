@@ -1,8 +1,8 @@
 import { Link, Route, Router, Switch } from 'wouter'
 import { useHashLocation } from 'wouter/use-hash-location'
 import HomePage from './pages/HomePage'
-import DiagramPage from './pages/DiagramPage'
-import CircularFlowPage from './pages/CircularFlowPage'
+import DiagramPage from './pages/transfer-line/DiagramPage'
+import CircularFlowPage from './pages/circular-flow/CircularFlowPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 function App() {
