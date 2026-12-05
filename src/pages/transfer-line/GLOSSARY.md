@@ -1,6 +1,6 @@
 # GLOSSARY:移轉線模型
 
-Diagram 頁面使用的模型:使用者自由建立節點與移轉線。
+Transfer Line 頁面(`/transfer-line`)使用的模型:使用者自由建立節點與移轉線。
 
 ### 節點 (Node)
 

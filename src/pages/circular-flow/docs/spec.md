@@ -6,7 +6,7 @@
 ## 1. 頁面與路由(#4)
 
 - 導覽列 `Circular Flow` 連結,路由 `/circular-flow`(hash router,直接開啟網址也能顯示)。
-- 與 Diagram 頁並列,兩模型互不相通。
+- 與 Transfer Line 頁並列,兩模型互不相通。
 - 頁首副標為使用者導向的一句說明,不提開發者筆記。
 - 樣式沿用參考稿淺色系,所有選擇器以 `.cf-` 限定於本頁,不影響 Home、Diagram。
 

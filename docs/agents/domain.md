@@ -32,7 +32,7 @@ This repo is **multi-context**: `GLOSSARY-MAP.md` at the root points at one `GLO
         │   │   └── adr/               ← context decisions (created lazily)
         │   ├── index.tsx / .css / .test.tsx  ← entry point: the page itself
         │   └── *.ts                   ← model, validation, tests
-        └── transfer-line/             ← context: 移轉線模型 (Diagram page)
+        └── transfer-line/             ← context: 移轉線模型 (Transfer Line page)
             ├── GLOSSARY.md
             ├── docs/                  ← created lazily (spec, adr, ...)
             ├── index.tsx              ← entry point: the page itself

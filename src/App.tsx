@@ -1,7 +1,7 @@
-import { Link, Route, Router, Switch } from 'wouter'
+import { Link, Redirect, Route, Router, Switch } from 'wouter'
 import { useHashLocation } from 'wouter/use-hash-location'
 import HomePage from './pages/HomePage'
-import DiagramPage from './pages/transfer-line'
+import TransferLinePage from './pages/transfer-line'
 import CircularFlowPage from './pages/circular-flow'
 import NotFoundPage from './pages/NotFoundPage'
 
@@ -9,12 +9,16 @@ function App() {
   return (
     <Router hook={useHashLocation}>
       <nav>
-        <Link href="/">Home</Link> | <Link href="/diagram">Diagram</Link> |{' '}
+        <Link href="/">Home</Link> | <Link href="/transfer-line">Transfer Line</Link> |{' '}
         <Link href="/circular-flow">Circular Flow</Link>
       </nav>
       <Switch>
         <Route path="/" component={HomePage} />
-        <Route path="/diagram" component={DiagramPage} />
+        <Route path="/transfer-line" component={TransferLinePage} />
+        {/* 舊網址:移轉線頁原本在 /diagram */}
+        <Route path="/diagram">
+          <Redirect to="/transfer-line" replace />
+        </Route>
         <Route path="/circular-flow" component={CircularFlowPage} />
         <Route component={NotFoundPage} />
       </Switch>

@@ -86,7 +86,7 @@ function edgePoints(s: DiagramNode, t: DiagramNode) {
   }
 }
 
-function DiagramPage() {
+function TransferLinePage() {
   const [state, setState] = useState<DiagramState>(loadState)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [linkSourceId, setLinkSourceId] = useState<string | null>(null)
@@ -388,4 +388,4 @@ function DiagramPage() {
   )
 }
 
-export default DiagramPage
+export default TransferLinePage

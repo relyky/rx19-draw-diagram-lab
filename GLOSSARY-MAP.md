@@ -4,7 +4,7 @@ Diagram Lab 的領域詞彙索引。本 repo 有兩個互不相通的模型,各�
 
 | Context | 詞彙表 | 範圍 |
 |---|---|---|
-| 移轉線模型 | [`src/pages/transfer-line/GLOSSARY.md`](src/pages/transfer-line/GLOSSARY.md) | Diagram 頁:使用者自由建立節點與移轉線,數值沿移轉線每秒移動。 |
+| 移轉線模型 | [`src/pages/transfer-line/GLOSSARY.md`](src/pages/transfer-line/GLOSSARY.md) | Transfer Line 頁(`/transfer-line`):使用者自由建立節點與移轉線,數值沿移轉線每秒移動。 |
 | 循環流量模型 | [`src/pages/circular-flow/GLOSSARY.md`](src/pages/circular-flow/GLOSSARY.md) | Circular Flow 頁:四個固定的經濟單位以成對的實體流與貨幣流循環往來。 |
 
 ## 共用規則
