@@ -25,7 +25,7 @@
     - 重設回到稟賦。
     - 每幀 dt 有上限,首幀 dt = 0。
     - 圓點繞回起點就等於交易抵達。
-  - 狀態存了兩份(`sim`/`simRef`、`paused`/`pausedRef`),只在 `settledCount` 改變時同步。
+  - 狀態存了兩份(`sim`/`simRef`、`paused`/`pausedRef`),只在 `loggedCount` 改變時同步。
   - 已測的純函式 `advance` 沒有 locality,bug 會藏在呼叫它的地方。
 - **解法**:
   - 由一個模擬時鐘 module 擁有時間、暫停、重設、結算與每筆交易的圓點進度。

@@ -2,7 +2,7 @@
 
 > 狀態:已實作(commit `fb3fcc8`),來源 issue #4、#5、#6、#7 皆已關閉。
 > 詞彙見 [`../GLOSSARY.md`](../GLOSSARY.md)。視覺與行為參考稿為使用者提供的單檔網頁 `circular-flow-model.html`(不在 repo 內)。
-> **待實作**:§7「生產要素與商品分離」為已定案的變更,實作後會改寫 §2–§5 的對應內容。需求來源 [`archive/circular-flow-srs.md`](archive/circular-flow-srs.md),關鍵決策見 [ADR 0001](adr/0001-consumption-restores-factor.md)。
+> §7「生產要素與商品分離」已實作(issue #8、#9、#10);§2–§5 中與 §7 衝突之處(`goods_count`、徽章、守恆檢查、模型檢查項目)以 §7 為準。需求來源 [`archive/circular-flow-srs.md`](archive/circular-flow-srs.md),關鍵決策見 [ADR 0001](adr/0001-consumption-restores-factor.md)。
 > 最初參考文章:[經濟循環模型(painpoint.tw)](https://painpoint.tw/map/circular-flow-model)。
 
 ## 1. 頁面與路由(#4)
@@ -100,12 +100,12 @@
 
 | 檔案 | 負責 | 測試 |
 |---|---|---|
-| `circularFlowModel.ts` | 型別、`CIRCULAR_FLOW_MODEL` 資料(經濟單位、路徑、交易表)、時序常數;純函式 `initialSim`、`advance`(結算與紀錄)、`totals`、`endowments`、`dotProgress` | `circularFlowModel.test.ts` |
-| `circularFlowValidation.ts` | 純函式 `validateModel(model, diagramPathIds)` 回傳 `CheckResult[]` | `circularFlowValidation.test.ts` |
-| `index.tsx` | context 進入點(`App.tsx` import 資料夾即取得);`CircularFlowView`(圖面幾何、rAF 迴圈、暫停/重設、選取、側欄)與路由用的 `CircularFlowPage` | `index.test.tsx`;路由在 `src/App.test.tsx` |
+| `circularFlowModel.ts` | 型別、`CIRCULAR_FLOW_MODEL` 資料(經濟單位、路徑、交易表)、時序常數;轉化比率常數;純函式 `initialSim`、`advance`(交易與轉化結算、累計值、紀錄)、`checkConservation`(currency 不變量與 factor / goods 帳務式)、`totals`、`endowments`、`dotProgress` | `circularFlowModel.test.ts` |
+| `circularFlowValidation.ts` | 純函式 `validateModel(model, diagramPathIds, ratios)` 回傳 `CheckResult[]` | `circularFlowValidation.test.ts` |
+| `index.tsx` | context 進入點(`App.tsx` import 資料夾即取得);`CircularFlowView`(圖面幾何、rAF 迴圈、暫停/重設、選取、轉化比率、側欄)與路由用的 `CircularFlowPage` | `index.test.tsx`;路由在 `src/App.test.tsx` |
 | `index.css` | 本頁樣式(`.cf-` 前綴、`cf-dash-flow` 動畫) | — |
 
-## 7. 生產要素與商品分離(待實作)
+## 7. 生產要素與商品分離(#8、#9、#10)
 
 把單一 `goods_count` 拆成**生產要素量** `factor` 與**商品量** `goods`,並加入**轉化**(生產、消費)。詞彙見 GLOSSARY;為何由消費補回生產要素量見 ADR 0001。圖面、8 條路徑、雙色視覺、工具列、漏出/注入註記都不變。
 

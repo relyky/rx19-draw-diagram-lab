@@ -1,16 +1,48 @@
-import type { CircularFlowModel, Flow, FlowKind, UnitName } from './circularFlowModel'
+import { MAX_RATIO, MIN_RATIO, isValidRatio } from './circularFlowModel'
+import type {
+  CircularFlowModel,
+  Flow,
+  FlowKind,
+  RealKind,
+  TransformationKey,
+  TransformationRatios,
+  UnitName,
+} from './circularFlowModel'
 
 export interface CheckResult {
   ok: boolean
   label: string
 }
 
-const REQUIRED_FIELDS = ['name', 'role', 'goods_count', 'currency', 'flows'] as const
+const REQUIRED_FIELDS = [
+  'name',
+  'role',
+  'factor',
+  'goods',
+  'currency',
+  'flows',
+  'transformations',
+] as const
+
+/** 每種轉化應屬的經濟單位與投入、產出的實體量。 */
+const TRANSFORMATION_RULES: {
+  key: TransformationKey
+  label: string
+  owner: UnitName
+  input: RealKind
+  output: RealKind
+}[] = [
+  { key: 'produce', label: '生產', owner: '企業', input: 'factor', output: 'goods' },
+  { key: 'consume', label: '消費', owner: '家戶', input: 'goods', output: 'factor' },
+]
 
 interface PairFlow {
   unit: UnitName
   flow: Flow
 }
+
+/** 實體流的增減:取有在搬的那種實體量。 */
+const realDelta = (f: Flow) => (f.factor_delta !== 0 ? f.factor_delta : f.goods_delta)
 
 /** 路徑方向(付出 → 收到)是否與交易表一致:delta 為負者付出、為正者收到。 */
 function directionMatches(
@@ -34,12 +66,13 @@ function directionMatches(
 }
 
 /**
- * 檢查模型資料與圖面路徑是否一致;任一項未通過時不應啟動動畫。
+ * 檢查模型資料、轉化比率與圖面路徑是否一致;任一項未通過時不應啟動動畫。
  * diagramPathIds:圖面上實際繪出的路徑 id。
  */
 export function validateModel(
   model: CircularFlowModel,
   diagramPathIds: readonly string[],
+  ratios: TransformationRatios,
 ): CheckResult[] {
   const results: CheckResult[] = []
   const check = (ok: boolean, label: string) => results.push({ ok, label })
@@ -47,34 +80,68 @@ export function validateModel(
   for (const u of model.units) {
     check(
       REQUIRED_FIELDS.every((k) => k in u),
-      `${u.name}：欄位 name / role / goods_count / currency / flows 齊全`,
+      `${u.name}：欄位 ${REQUIRED_FIELDS.join(' / ')} 齊全`,
     )
   }
 
-  const flowsOf = new Map(model.units.map((u) => [u.name, u.flows]))
+  const unitOf = new Map(model.units.map((u) => [u.name, u]))
   const usedPaths: string[] = []
   for (const tx of model.transactions) {
-    usedPaths.push(tx.goodsPath, tx.moneyPath)
+    usedPaths.push(tx.realPath, tx.moneyPath)
 
-    const items = tx.pairs.map(([unit, key]) => ({ unit, flow: flowsOf.get(unit)?.[key] }))
+    const items = tx.pairs.map(([unit, key]) => ({ unit, flow: unitOf.get(unit)?.flows?.[key] }))
     const exists = items.every((x) => x.flow !== undefined)
     check(exists, `${tx.name}：引用的 flow 鍵都存在`)
-    if (!exists) continue
-    const pairFlows = items as PairFlow[]
+    if (exists) {
+      const pairFlows = items as PairFlow[]
 
-    const goodsSum = pairFlows.reduce((a, x) => a + x.flow.goods_delta, 0)
-    const currencySum = pairFlows.reduce((a, x) => a + x.flow.currency_delta, 0)
-    check(goodsSum === 0 && currencySum === 0, `${tx.name}：goods 與 currency 兩端增減各自相加為 0`)
+      const movesFactor = pairFlows.some((x) => x.flow.factor_delta !== 0)
+      const movesGoods = pairFlows.some((x) => x.flow.goods_delta !== 0)
+      check(movesFactor !== movesGoods, `${tx.name}：實體流恰好搬一種實體量`)
 
+      const sumsToZero = (['factor_delta', 'goods_delta', 'currency_delta'] as const).every(
+        (k) => pairFlows.reduce((a, x) => a + x.flow[k], 0) === 0,
+      )
+      check(sumsToZero, `${tx.name}：factor、goods、currency 兩端增減各自相加為 0`)
+
+      check(
+        directionMatches(model, tx.realPath, 'real', pairFlows, realDelta),
+        `${tx.name}：實體流箭頭方向與交易表一致`,
+      )
+      check(
+        directionMatches(model, tx.moneyPath, 'money', pairFlows, (f) => f.currency_delta),
+        `${tx.name}：貨幣流箭頭方向與交易表一致`,
+      )
+    }
+
+    if (tx.then) {
+      const [unit, key] = tx.then
+      check(
+        unitOf.get(unit)?.transformations?.[key] !== undefined,
+        `${tx.name}：後續轉化鍵存在`,
+      )
+    }
+  }
+
+  for (const rule of TRANSFORMATION_RULES) {
+    const owners = model.units.filter((u) => u.transformations?.[rule.key] !== undefined)
+    const t = owners[0]?.transformations[rule.key]
+    const ok =
+      owners.length === 1 &&
+      owners[0].name === rule.owner &&
+      !!t &&
+      t[`${rule.input}_delta`] === -1 &&
+      t[`${rule.output}_delta`] === 1
     check(
-      directionMatches(model, tx.goodsPath, 'goods', pairFlows, (f) => f.goods_delta),
-      `${tx.name}：實體流箭頭方向與交易表一致`,
-    )
-    check(
-      directionMatches(model, tx.moneyPath, 'money', pairFlows, (f) => f.currency_delta),
-      `${tx.name}：貨幣流箭頭方向與交易表一致`,
+      ok,
+      `${rule.label}：只屬於${rule.owner}，${rule.input} 投入 −1、${rule.output} 產出 +n`,
     )
   }
+
+  check(
+    Object.values(ratios).every(isValidRatio),
+    `轉化比率為 ${MIN_RATIO}–${MAX_RATIO} 的整數`,
+  )
 
   const pathIds = Object.keys(model.paths)
   const onePerPath =

@@ -2,17 +2,24 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import {
   CIRCULAR_FLOW_MODEL,
+  DEFAULT_RATIOS,
+  MAX_RATIO,
+  MIN_RATIO,
+  TRANSFORMATION_NAMES,
   advance,
+  checkConservation,
+  isValidRatio,
   dotProgress,
-  endowments,
   initialSim,
-  totals,
 } from './circularFlowModel'
 import type {
   CircularFlowModel,
   FlowKind,
   Holdings,
   LogEntry,
+  Transformation,
+  TransformationKey,
+  TransformationRatios,
   UnitName,
 } from './circularFlowModel'
 import { validateModel } from './circularFlowValidation'
@@ -20,10 +27,10 @@ import './index.css'
 
 /** 圖面上繪出的 8 條路徑。 */
 const DIAGRAM_PATHS: { id: string; kind: FlowKind; d: string }[] = [
-  { id: 'path-goods-1', kind: 'goods', d: 'M 150 325 Q 150 465 305 465' },
-  { id: 'path-goods-2', kind: 'goods', d: 'M 515 465 Q 670 465 670 325' },
-  { id: 'path-goods-3', kind: 'goods', d: 'M 670 235 Q 670 95 515 95' },
-  { id: 'path-goods-4', kind: 'goods', d: 'M 305 95 Q 150 95 150 235' },
+  { id: 'path-goods-1', kind: 'real', d: 'M 150 325 Q 150 465 305 465' },
+  { id: 'path-goods-2', kind: 'real', d: 'M 515 465 Q 670 465 670 325' },
+  { id: 'path-goods-3', kind: 'real', d: 'M 670 235 Q 670 95 515 95' },
+  { id: 'path-goods-4', kind: 'real', d: 'M 305 95 Q 150 95 150 235' },
   { id: 'path-money-1', kind: 'money', d: 'M 190 235 Q 190 135 305 135' },
   { id: 'path-money-2', kind: 'money', d: 'M 515 135 Q 630 135 630 235' },
   { id: 'path-money-3', kind: 'money', d: 'M 630 325 Q 630 425 515 425' },
@@ -39,26 +46,86 @@ const UNIT_LAYOUT: Record<UnitName, { x: number; y: number; width: number; sub: 
 }
 
 const FLOW_LABELS: { x: number; y: number; kind: FlowKind; text: string }[] = [
-  { x: 205, y: 82, kind: 'goods', text: '買回家的商品' },
+  { x: 205, y: 82, kind: 'real', text: '買回家的商品' },
   { x: 268, y: 168, kind: 'money', text: '消費支出' },
-  { x: 615, y: 82, kind: 'goods', text: '產出的商品服務' },
+  { x: 615, y: 82, kind: 'real', text: '產出的商品服務' },
   { x: 552, y: 168, kind: 'money', text: '銷貨收入' },
-  { x: 615, y: 490, kind: 'goods', text: '投入的生產要素' },
+  { x: 615, y: 490, kind: 'real', text: '投入的生產要素' },
   { x: 545, y: 400, kind: 'money', text: '工資、租金、利潤' },
-  { x: 205, y: 490, kind: 'goods', text: '提供勞動與土地' },
+  { x: 205, y: 490, kind: 'real', text: '提供勞動與土地' },
   { x: 268, y: 400, kind: 'money', text: '家戶的所得' },
 ]
 
 const MAX_FRAME_MS = 100
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
-const isNegative = (h: Holdings) => h.goods_count < 0 || h.currency < 0
+const isNegative = (h: Holdings) => h.factor < 0 || h.goods < 0 || h.currency < 0
+const formatHoldings = (h: Holdings) =>
+  `factor ${h.factor} ｜ goods ${h.goods} ｜ currency ${h.currency}`
 
+/** 只列出有變動的量,例:「[生產] 企業 factor -1 · goods +1」。 */
 function formatLogEntry(entry: LogEntry): string {
-  const parts = entry.changes.map(
-    (c) => `${c.unit} goods ${signed(c.goods_delta)} · currency ${signed(c.currency_delta)}`,
+  const parts = entry.changes.map((c) => {
+    const deltas = (
+      [
+        ['factor', c.factor_delta],
+        ['goods', c.goods_delta],
+        ['currency', c.currency_delta],
+      ] as const
+    )
+      .filter(([, d]) => d !== 0)
+      .map(([k, d]) => `${k} ${signed(d)}`)
+    return `${c.unit} ${deltas.join(' · ')}`
+  })
+  return `[${entry.name}] ${parts.join('；')}`
+}
+
+/** 例:「factor -1 → goods +n」。 */
+function formatTransformation(t: Transformation): string {
+  const [input, output] =
+    t.factor_delta < 0 ? (['factor', 'goods'] as const) : (['goods', 'factor'] as const)
+  return `${input} ${signed(t[`${input}_delta`])} → ${output} +n`
+}
+
+const RATIO_FIELDS: { key: TransformationKey; label: string }[] = [
+  { key: 'produce', label: '生產（1 factor → n goods）' },
+  { key: 'consume', label: '消費（1 goods → n factor）' },
+]
+
+function parseRatio(text: string): number | null {
+  const n = Number(text)
+  return text.trim() !== '' && isValidRatio(n) ? n : null
+}
+
+/** 轉化比率輸入:只採用 1–5 的整數,離開欄位時回到目前比率。 */
+function RatioInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: number
+  onChange: (n: number) => void
+}) {
+  const [draft, setDraft] = useState(String(value))
+  return (
+    <label className="cf-ratio">
+      <span>{label}</span>
+      <input
+        type="number"
+        min={MIN_RATIO}
+        max={MAX_RATIO}
+        step={1}
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          const n = parseRatio(e.target.value)
+          if (n !== null) onChange(n)
+        }}
+        onBlur={() => setDraft(String(value))}
+      />
+    </label>
   )
-  return `[${entry.transaction}] ${parts.join('；')}`
 }
 
 function activateOnKey(e: KeyboardEvent, action: () => void) {
@@ -69,9 +136,14 @@ function activateOnKey(e: KeyboardEvent, action: () => void) {
 }
 
 export function CircularFlowView({ model }: { model: CircularFlowModel }) {
-  const checks = useMemo(() => validateModel(model, DIAGRAM_PATH_IDS), [model])
+  // 轉化比率不屬於模擬狀態:重設時保留,改變後下一次轉化即採用。
+  const [ratios, setRatios] = useState<TransformationRatios>(DEFAULT_RATIOS)
+  const ratiosRef = useRef(ratios)
+  const checks = useMemo(
+    () => validateModel(model, DIAGRAM_PATH_IDS, ratios),
+    [model, ratios],
+  )
   const valid = checks.every((c) => c.ok)
-  const baseTotals = useMemo(() => totals(endowments(model)), [model])
 
   // 模擬狀態每幀推進於 ref;只有交易抵達時才寫回 React state 觸發重繪。
   const [sim, setSim] = useState(() => initialSim(model))
@@ -92,7 +164,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
       return el && typeof el.getTotalLength === 'function' ? el.getTotalLength() : 0
     }
     const tracks = model.transactions.map((tx) => ({
-      goods: { el: pathRefs.current[tx.goodsPath], len: lengthOf(tx.goodsPath) },
+      real: { el: pathRefs.current[tx.realPath], len: lengthOf(tx.realPath) },
       money: { el: pathRefs.current[tx.moneyPath], len: lengthOf(tx.moneyPath) },
     }))
 
@@ -119,14 +191,14 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
       lastTs = ts
       if (!pausedRef.current) {
         const prev = simRef.current
-        const next = advance(model, prev, dt)
+        const next = advance(model, prev, dt, ratiosRef.current)
         simRef.current = next
-        if (next.settledCount !== prev.settledCount) setSim(next)
+        if (next.loggedCount !== prev.loggedCount) setSim(next)
       }
       const { timeMs } = simRef.current
       tracks.forEach((track, i) => {
         const p = dotProgress(i, timeMs)
-        placeDot(dotRefs.current[`${i}-goods`], track.goods, p)
+        placeDot(dotRefs.current[`${i}-real`], track.real, p)
         placeDot(dotRefs.current[`${i}-money`], track.money, p)
       })
       if (timeRef.current) timeRef.current.textContent = (timeMs / 1000).toFixed(1)
@@ -147,18 +219,24 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
     setSim(fresh)
   }
 
+  const setRatio = (key: TransformationKey, n: number) => {
+    const next = { ...ratiosRef.current, [key]: n }
+    ratiosRef.current = next
+    setRatios(next)
+  }
+
   const toggleSelect = (name: UnitName) => setSelected((cur) => (cur === name ? null : name))
 
-  const current = totals(sim.holdings)
-  const conserved =
-    current.goods_count === baseTotals.goods_count && current.currency === baseTotals.currency
+  const conservation = checkConservation(model, sim)
+  const { base, current } = conservation
+  const { produce, consume } = sim.transformed
 
   return (
     <div className="cf-page">
       <header>
         <h1>經濟循環流量模型</h1>
         <p>
-          家戶與企業透過兩個市場交換：金色是東西與人力的流向，朱紅是錢的流向；每筆交易兩端同時結算，總量始終守恆。
+          家戶與企業透過兩個市場交換：金色是生產要素與商品的流向，朱紅是錢的流向；每筆交易兩端同時結算，企業取得生產要素即生產、家戶買到商品即消費，貨幣總量始終守恆。
         </p>
       </header>
 
@@ -191,7 +269,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
             >
               <defs>
                 <marker
-                  id="cf-arrow-goods"
+                  id="cf-arrow-real"
                   viewBox="0 0 10 10"
                   refX="8"
                   refY="5"
@@ -222,7 +300,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                 <line x1="0" y1="0" x2="36" y2="0" stroke="#9a8c18" strokeWidth="3.5" strokeLinecap="round" />
                 <circle cx="18" cy="0" r="4" fill="#9a8c18" />
                 <text x="46" y="5" className="cf-legend">
-                  實體流 (goods_count)：東西與人力
+                  實體流 (factor / goods)：生產要素與商品
                 </text>
                 <line x1="290" y1="0" x2="326" y2="0" stroke="#8f2d22" strokeWidth="3" strokeDasharray="6 5" />
                 <circle cx="308" cy="0" r="4" fill="#8f2d22" />
@@ -274,7 +352,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                       {layout.sub}
                     </text>
                     <text x={cx} y="70" className={`cf-badge${isNegative(h) ? ' neg' : ''}`}>
-                      {`goods ${h.goods_count} · currency ${h.currency}`}
+                      {`factor ${h.factor} · goods ${h.goods} · currency ${h.currency}`}
                     </text>
                   </g>
                 )
@@ -297,10 +375,10 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                   <g key={tx.name}>
                     <circle
                       ref={(el) => {
-                        dotRefs.current[`${i}-goods`] = el
+                        dotRefs.current[`${i}-real`] = el
                       }}
                       r="5.5"
-                      className="cf-dot-goods"
+                      className="cf-dot-real"
                       opacity="0"
                     />
                     <circle
@@ -316,9 +394,16 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
               </g>
             </svg>
 
-            <p className={`cf-note ${conserved ? 'ok' : 'bad'}`}>
-              守恆檢查：Σ goods_count {current.goods_count}（基準 {baseTotals.goods_count}）｜ Σ
-              currency {current.currency}（基準 {baseTotals.currency}）｜ {conserved ? '通過 ✓' : '不守恆 ✗'}
+            <p className={`cf-note ${conservation.ok ? 'ok' : 'bad'}`}>
+              守恆檢查：Σ currency {current.currency}（基準 {base.currency}）｜ factor：Σ{' '}
+              {current.factor} − 稟賦 {base.factor} = 消費產出 {consume.output} − 生產投入{' '}
+              {produce.input} ｜ goods：Σ {current.goods} − 稟賦 {base.goods} = 生產產出{' '}
+              {produce.output} − 消費投入 {consume.input} ｜ {conservation.ok ? '通過 ✓' : '不守恆 ✗'}
+              <br />
+              <span className="cf-note-ref">
+                Σ 實體量 {current.factor + current.goods}（factor {current.factor} + goods{' '}
+                {current.goods}，僅供參考）
+              </span>
             </p>
           </section>
 
@@ -355,22 +440,41 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                     <small>{u.role}</small>
                   </h3>
                   <div className={`cf-live${isNegative(h) ? ' neg' : ''}`}>
-                    目前：goods_count {h.goods_count} ｜ currency {h.currency}
+                    目前：{formatHoldings(h)}
                   </div>
-                  <div className="cf-meta">
-                    稟賦：goods_count {u.goods_count} ｜ currency {u.currency}
-                  </div>
+                  <div className="cf-meta">稟賦：{formatHoldings(u)}</div>
                   <ul className="cf-flows">
                     {Object.entries(u.flows).map(([key, f]) => (
                       <li key={key}>
-                        <code>{key}</code>：goods_delta {signed(f.goods_delta)}，currency_delta{' '}
-                        {signed(f.currency_delta)}
+                        <code>{key}</code>：factor_delta {signed(f.factor_delta)}，goods_delta{' '}
+                        {signed(f.goods_delta)}，currency_delta {signed(f.currency_delta)}
                       </li>
                     ))}
+                    {(Object.entries(u.transformations) as [TransformationKey, Transformation][]).map(
+                      ([key, t]) => (
+                        <li key={key} className="cf-transformation">
+                          <code>{key}</code>（{TRANSFORMATION_NAMES[key]}）：{formatTransformation(t)}
+                        </li>
+                      ),
+                    )}
                   </ul>
                 </article>
               )
             })}
+          </section>
+
+          <section className="cf-card" aria-labelledby="cf-ratio-heading">
+            <h2 id="cf-ratio-heading">轉化比率</h2>
+            <div className="cf-ratios">
+              {RATIO_FIELDS.map(({ key, label }) => (
+                <RatioInput
+                  key={key}
+                  label={label}
+                  value={ratios[key]}
+                  onChange={(n) => setRatio(key, n)}
+                />
+              ))}
+            </div>
           </section>
 
           <section className="cf-card" aria-labelledby="cf-checks-heading">

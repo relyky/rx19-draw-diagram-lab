@@ -6,7 +6,7 @@
   --cf-line: #e4e2da;
   --cf-ink: #222222;
   --cf-sub: #666666;
-  --cf-goods: #9a8c18;
+  --cf-real: #9a8c18;
   --cf-money: #8f2d22;
   --cf-blue: #2b6cb0;
   --cf-ok: #2e7d32;
@@ -118,9 +118,9 @@
 }
 
 /* 實體流(金色實線)與貨幣流(朱紅虛線,持續流動) */
-.cf-flow-goods {
+.cf-flow-real {
   fill: none;
-  stroke: var(--cf-goods);
+  stroke: var(--cf-real);
   stroke-width: 3;
 }
 .cf-flow-money {
@@ -139,7 +139,7 @@
   animation-play-state: paused;
 }
 
-.cf-dot-goods {
+.cf-dot-real {
   fill: #d4bf17;
   stroke: #6e630b;
   stroke-width: 1.5;
@@ -192,7 +192,7 @@
   fill: var(--cf-bad);
   font-weight: 700;
 }
-.cf-label-goods {
+.cf-label-real {
   font-size: 13px;
   font-weight: 600;
   fill: #7c7010;
@@ -275,6 +275,33 @@
   font-size: inherit;
   background: none;
   color: #333;
+}
+
+.cf-transformation {
+  color: var(--cf-blue);
+}
+.cf-note-ref {
+  color: var(--cf-sub);
+}
+
+.cf-ratios {
+  display: grid;
+  gap: 8px;
+}
+.cf-ratio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--cf-ink);
+}
+.cf-ratio input {
+  width: 4.5em;
+  padding: 4px 6px;
+  font: inherit;
+  border: 1px solid var(--cf-line);
+  border-radius: 6px;
 }
 
 .cf-checks {
