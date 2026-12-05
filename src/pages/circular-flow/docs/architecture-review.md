@@ -12,6 +12,7 @@
 | [B. 圖面路徑:一條路徑的事實只寫一次](#b-圖面路徑一條路徑的事實只寫一次) | Worth exploring | in-process |
 | [C. 驗證過的交易:檢查是唯一入口](#c-驗證過的交易檢查是唯一入口) | Worth exploring | in-process |
 | [D. 圓點軌跡 adapter](#d-圓點軌跡-adapter) | Speculative | ports & adapters |
+| [E. 以 RxJS 改寫訊息傳遞](#e-以-rxjs-改寫訊息傳遞) | 暫不採用(2026-12-05) | 新增相依套件 |
 
 ## A. 把模擬時鐘收進一個 deep module
 
@@ -85,6 +86,15 @@
   - 圓點位置可以測。
   - 錯誤 id 不再靜默。
 - **注意**:第二個 adapter 只服務測試。如果 A 落地,這個 seam 可以先做成 A 的內部 seam,不必獨立成 module。
+
+## E. 以 RxJS 改寫訊息傳遞
+
+- **提議**:用 RxJS stream 表達交易、暫停、重設與轉化比率變更,提高彈性與可讀性。
+- **評估**:
+  - 模型沒有真正的「訊息傳遞」:交易是兩端同一刻原子結算,轉化緊跟其後。若讓經濟單位彼此以 stream 傳遞,一筆交易會變成兩次結算,破壞同步結算與守恆。
+  - 核心是以模擬時間推進的純函式 `advance`;RxJS 的 `timer`/`interval` 走牆鐘時間,要可暫停仍需 `animationFrames()` + `scan(advance)`,`advance` 一行都省不掉。
+  - 能改善的只有頁面外殼的 rAF 迴圈(約 50 行),代價是新增相依、React 19 訂閱接合(`useSyncExternalStore`)、以及 marble test。淨收益小。
+- **結論**:要素與商品分離重構時不引入。若日後出現真正多來源的非同步事件(跨頁共用時鐘、外部資料流、需節流/合併的使用者事件),再與 A 一起評估,且只用在外殼,不進核心。
 
 ## 首推
 

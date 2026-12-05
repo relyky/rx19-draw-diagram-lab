@@ -2,6 +2,7 @@
 
 > 狀態:已實作(commit `fb3fcc8`),來源 issue #4、#5、#6、#7 皆已關閉。
 > 詞彙見 [`../GLOSSARY.md`](../GLOSSARY.md)。視覺與行為參考稿為使用者提供的單檔網頁 `circular-flow-model.html`(不在 repo 內)。
+> **待實作**:§7「生產要素與商品分離」為已定案的變更,實作後會改寫 §2–§5 的對應內容。需求來源 [`archive/circular-flow-srs.md`](archive/circular-flow-srs.md),關鍵決策見 [ADR 0001](adr/0001-consumption-restores-factor.md)。
 > 最初參考文章:[經濟循環模型(painpoint.tw)](https://painpoint.tw/map/circular-flow-model)。
 
 ## 1. 頁面與路由(#4)
@@ -103,3 +104,73 @@
 | `circularFlowValidation.ts` | 純函式 `validateModel(model, diagramPathIds)` 回傳 `CheckResult[]` | `circularFlowValidation.test.ts` |
 | `index.tsx` | context 進入點(`App.tsx` import 資料夾即取得);`CircularFlowView`(圖面幾何、rAF 迴圈、暫停/重設、選取、側欄)與路由用的 `CircularFlowPage` | `index.test.tsx`;路由在 `src/App.test.tsx` |
 | `index.css` | 本頁樣式(`.cf-` 前綴、`cf-dash-flow` 動畫) | — |
+
+## 7. 生產要素與商品分離(待實作)
+
+把單一 `goods_count` 拆成**生產要素量** `factor` 與**商品量** `goods`,並加入**轉化**(生產、消費)。詞彙見 GLOSSARY;為何由消費補回生產要素量見 ADR 0001。圖面、8 條路徑、雙色視覺、工具列、漏出/注入註記都不變。
+
+### 7.1 稟賦
+
+| 經濟單位 | 角色 | factor | goods | currency |
+|---|---|---|---|---|
+| 家戶 | 經濟主體 | 10 | 0 | 10 |
+| 企業 | 經濟主體 | 0 | 0 | 30 |
+| 商品與服務市場 | 市場 | 0 | 0 | 0 |
+| 生產要素市場 | 市場 | 0 | 0 | 0 |
+
+### 7.2 交易表(路徑與時序不變)
+
+| # | 交易 | 搬運的實體量 | 結算後接著的轉化 |
+|---|---|---|---|
+| 0 | 勞動與土地 | factor 1(家戶 → 生產要素市場) | — |
+| 1 | 生產要素 | factor 1(生產要素市場 → 企業) | 企業「生產」 |
+| 2 | 產出商品 | goods 1(企業 → 商品與服務市場) | — |
+| 3 | 買回商品 | goods 1(商品與服務市場 → 家戶) | 家戶「消費」 |
+
+貨幣流不變,每筆 currency 1。
+
+### 7.3 轉化
+
+| 轉化 | 屬於 | 投入 | 產出 | 比率預設 |
+|---|---|---|---|---|
+| 生產 | 企業 | factor 1 | goods n | 1 |
+| 消費 | 家戶 | goods 1 | factor n | 1 |
+
+- 轉化緊跟在指定交易之後、同一時刻結算;沒有路徑、沒有圓點,但在「最近交易」各記一筆(例:「生產　企業 factor −1 goods +1」)。
+- **轉化比率**:投入固定 1,產出 n 為 1–5 的整數,生產與消費各自設定。
+- 因投入固定 1 且每週期恰送達 1 單位,經濟主體永不為負。家戶買到商品即刻消費,家戶 goods 通常為 0。n > 1 時實體量會成長(企業 goods 或家戶 factor 累積),屬預期現象。
+
+### 7.4 資料結構
+
+- `Flow` = `{ factor_delta, goods_delta, currency_delta }`;`Holdings` = `{ factor, goods, currency }`。
+- 經濟單位新增 `transformations`(例:企業 `produce`、家戶 `consume`),投入 −1、產出 +n。
+- `Transaction` 新增選填 `then: [UnitName, transformationKey]`。
+- `FlowKind` 的 `'goods'` 改名 `'real'`;路徑 id `path-goods-*` 不變。
+- `SimState` 新增四個累計值:生產投入 factor、生產產出 goods、消費投入 goods、消費產出 factor(記實際量,比率中途改變仍正確)。
+
+### 7.5 守恆檢查列
+
+1. Σ currency = 40(不變量)。
+2. factor 帳務:Σ factor − Σ factor 稟賦 = 累計消費產出 factor − 累計生產投入 factor。
+3. goods 帳務:Σ goods − Σ goods 稟賦 = 累計生產產出 goods − 累計消費投入 goods。
+4. 顯示 Σ 實體量(factor + goods)與分項,僅供參考,不判通過與否。
+
+### 7.6 模型檢查(新增/改寫)
+
+- 欄位齊全改為 name / role / factor / goods / currency / flows / transformations。
+- 每筆交易 factor、goods、currency 兩端增減各自相加為 0。
+- 每筆交易的實體流恰好搬一種實體量。
+- 每個 `then` 引用的轉化鍵存在。
+- 生產只屬於企業(factor → goods)、消費只屬於家戶(goods → factor),投入為 −1、產出為 +n。
+- 轉化比率為 1–5 的整數。
+
+### 7.7 介面
+
+- 徽章:`factor <n> · goods <n> · currency <n>`;經濟單位卡片的持有量、稟賦、flows 改為三欄,並列出 transformations。
+- 側欄新增「轉化比率」卡片(位置在經濟單位與模型檢查之間):生產、消費各一個數字輸入(1–5)。改變立即生效,下一次轉化就用新比率。
+- 重設:持有量回稟賦、累計值歸零、清空紀錄,**保留**目前比率。不持久化,重新進頁面回到預設 1。
+
+### 7.8 不做
+
+- 不引入 RxJS(見 architecture-review.md E)。
+- 不支援投入 > 1 或小數比率。
