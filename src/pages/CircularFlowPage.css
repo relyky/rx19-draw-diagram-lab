@@ -1,0 +1,312 @@
+/* Circular Flow 頁面樣式:所有選擇器皆限定於 .cf-page,不影響其他頁面。 */
+
+.cf-page {
+  --cf-bg: #faf9f5;
+  --cf-card: #ffffff;
+  --cf-line: #e4e2da;
+  --cf-ink: #222222;
+  --cf-sub: #666666;
+  --cf-goods: #9a8c18;
+  --cf-money: #8f2d22;
+  --cf-blue: #2b6cb0;
+  --cf-ok: #2e7d32;
+  --cf-bad: #c62828;
+
+  color-scheme: light;
+  flex: 1;
+  box-sizing: border-box;
+  padding: 20px 16px 40px;
+  background: var(--cf-bg);
+  color: var(--cf-ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-align: left;
+}
+.cf-page *,
+.cf-page *::before,
+.cf-page *::after {
+  box-sizing: border-box;
+}
+
+.cf-page header h1 {
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: normal;
+  color: var(--cf-ink);
+  margin: 0 0 4px;
+}
+.cf-page header p {
+  margin: 0;
+  color: var(--cf-sub);
+  font-size: 14px;
+}
+.cf-page h2 {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.45;
+  color: var(--cf-ink);
+  margin: 0 0 10px;
+}
+
+.cf-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .cf-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cf-card {
+  background: var(--cf-card);
+  border: 1px solid var(--cf-line);
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.cf-side {
+  display: grid;
+  gap: 16px;
+}
+
+.cf-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.cf-toolbar button {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid #c9c7c0;
+  background: #fff;
+  color: var(--cf-ink);
+  cursor: pointer;
+}
+.cf-toolbar button:hover:not(:disabled) {
+  background: #f3f2ee;
+}
+.cf-toolbar button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.cf-status {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--cf-sub);
+}
+
+.cf-diagram {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: var(--cf-bg);
+  border-radius: 8px;
+}
+
+/* 實體流(金色實線)與貨幣流(朱紅虛線,持續流動) */
+.cf-flow-goods {
+  fill: none;
+  stroke: var(--cf-goods);
+  stroke-width: 3;
+}
+.cf-flow-money {
+  fill: none;
+  stroke: var(--cf-money);
+  stroke-width: 2.5;
+  stroke-dasharray: 8 6;
+  animation: cf-dash-flow 1.2s linear infinite;
+}
+@keyframes cf-dash-flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+.cf-diagram.paused .cf-flow-money {
+  animation-play-state: paused;
+}
+
+.cf-dot-goods {
+  fill: #d4bf17;
+  stroke: #6e630b;
+  stroke-width: 1.5;
+}
+.cf-dot-money {
+  fill: #c93b2b;
+  stroke: #611911;
+  stroke-width: 1.5;
+}
+
+.cf-diagram-unit {
+  cursor: pointer;
+}
+.cf-diagram-unit:focus {
+  outline: none;
+}
+.cf-diagram-unit:focus-visible .cf-diagram-unit-box {
+  stroke: var(--cf-blue);
+  stroke-dasharray: 4 3;
+}
+.cf-diagram-unit-box {
+  fill: #ffffff;
+  stroke: #c9c7c0;
+  stroke-width: 1.5;
+  filter: url(#cf-card-shadow);
+}
+.cf-diagram-unit.selected .cf-diagram-unit-box {
+  stroke: var(--cf-blue);
+  stroke-width: 2.5;
+  stroke-dasharray: none;
+}
+.cf-title {
+  font-size: 17px;
+  font-weight: 700;
+  fill: #222;
+  text-anchor: middle;
+}
+.cf-sub {
+  font-size: 12.5px;
+  fill: #666;
+  text-anchor: middle;
+}
+.cf-badge {
+  font-size: 11px;
+  fill: #555;
+  text-anchor: middle;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+.cf-badge.neg {
+  fill: var(--cf-bad);
+  font-weight: 700;
+}
+.cf-label-goods {
+  font-size: 13px;
+  font-weight: 600;
+  fill: #7c7010;
+  text-anchor: middle;
+}
+.cf-label-money {
+  font-size: 13px;
+  font-weight: 600;
+  fill: #8f2d22;
+  text-anchor: middle;
+}
+.cf-legend {
+  font-size: 14px;
+  font-weight: 600;
+  fill: #333;
+}
+.cf-footnote {
+  font-size: 13px;
+  fill: #555;
+  text-anchor: middle;
+}
+
+.cf-note {
+  font-size: 13px;
+  color: var(--cf-sub);
+  margin: 10px 0 0;
+}
+.cf-note.ok {
+  color: var(--cf-ok);
+}
+.cf-note.bad {
+  color: var(--cf-bad);
+}
+
+.cf-unit {
+  border: 1px solid var(--cf-line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.cf-unit:last-child {
+  margin-bottom: 0;
+}
+.cf-unit.selected {
+  border-color: var(--cf-blue);
+  box-shadow: 0 0 0 1px var(--cf-blue);
+}
+.cf-unit h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--cf-ink);
+}
+.cf-unit h3 small {
+  font-weight: 400;
+  color: var(--cf-sub);
+  margin-left: 6px;
+}
+.cf-live {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+.cf-live.neg {
+  color: var(--cf-bad);
+}
+.cf-meta {
+  font-size: 12px;
+  color: var(--cf-sub);
+  margin-top: 2px;
+}
+.cf-flows {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #444;
+}
+.cf-flows code {
+  display: inline;
+  padding: 0;
+  font-size: inherit;
+  background: none;
+  color: #333;
+}
+
+.cf-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+.cf-checks li {
+  padding: 3px 0;
+}
+.cf-checks li.ok {
+  color: var(--cf-ok);
+}
+.cf-checks li.bad {
+  color: var(--cf-bad);
+}
+
+.cf-log {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12.5px;
+  color: #444;
+  max-height: 260px;
+  overflow: auto;
+}
+.cf-log li {
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--cf-line);
+}
+.cf-log li.muted {
+  color: #999;
+  border: 0;
+  list-style: none;
+  margin-left: -20px;
+}
