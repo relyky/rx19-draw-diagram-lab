@@ -420,6 +420,20 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
         </div>
 
         <aside className="cf-side">
+          <section className="cf-card" aria-labelledby="cf-ratio-heading">
+            <h2 id="cf-ratio-heading">轉化比率</h2>
+            <div className="cf-ratios">
+              {RATIO_FIELDS.map(({ key, label }) => (
+                <RatioInput
+                  key={key}
+                  label={label}
+                  value={ratios[key]}
+                  onChange={(n) => setRatio(key, n)}
+                />
+              ))}
+            </div>
+          </section>
+
           <section className="cf-card" aria-labelledby="cf-units-heading">
             <h2 id="cf-units-heading">經濟單位</h2>
             {model.units.map((u) => {
@@ -461,20 +475,6 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                 </article>
               )
             })}
-          </section>
-
-          <section className="cf-card" aria-labelledby="cf-ratio-heading">
-            <h2 id="cf-ratio-heading">轉化比率</h2>
-            <div className="cf-ratios">
-              {RATIO_FIELDS.map(({ key, label }) => (
-                <RatioInput
-                  key={key}
-                  label={label}
-                  value={ratios[key]}
-                  onChange={(n) => setRatio(key, n)}
-                />
-              ))}
-            </div>
           </section>
 
           <section className="cf-card" aria-labelledby="cf-checks-heading">

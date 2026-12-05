@@ -84,10 +84,10 @@ describe('CircularFlowView', () => {
     expect(screen.getByRole('status')).toHaveTextContent('運行中')
   })
 
-  it('轉化比率卡片位於經濟單位與模型檢查之間,預設皆為 1', () => {
+  it('轉化比率卡片位於側欄第一塊,預設皆為 1', () => {
     render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(headings.slice(-3)).toEqual(['經濟單位', '轉化比率', '模型檢查'])
+    expect(headings.slice(-3)).toEqual(['轉化比率', '經濟單位', '模型檢查'])
     expect(ratioInput(/生產/)).toHaveValue(1)
     expect(ratioInput(/消費/)).toHaveValue(1)
     expect(ratioInput(/生產/)).toHaveAttribute('min', '1')
