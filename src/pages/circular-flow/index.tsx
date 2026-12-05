@@ -41,8 +41,8 @@ const DIAGRAM_PATH_IDS = DIAGRAM_PATHS.map((p) => p.id)
 const UNIT_LAYOUT: Record<UnitName, { x: number; y: number; width: number; sub: string }> = {
   商品與服務市場: { x: 310, y: 72, width: 200, sub: '你買單的地方' },
   生產要素市場: { x: 310, y: 402, width: 200, sub: '你上班的地方' },
-  家戶: { x: 70, y: 237, width: 180, sub: '你和你的鄰居' },
-  企業: { x: 570, y: 237, width: 180, sub: '你和你的對手' },
+  家戶: { x: 60, y: 237, width: 200, sub: '你和你的鄰居' },
+  企業: { x: 560, y: 237, width: 200, sub: '你和你的對手' },
 }
 
 const FLOW_LABELS: { x: number; y: number; kind: FlowKind; text: string }[] = [
@@ -296,15 +296,15 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
               </defs>
 
               {/* 圖例 */}
-              <g transform="translate(220, 28)">
+              <g transform="translate(170, 28)">
                 <line x1="0" y1="0" x2="36" y2="0" stroke="#9a8c18" strokeWidth="3.5" strokeLinecap="round" />
                 <circle cx="18" cy="0" r="4" fill="#9a8c18" />
                 <text x="46" y="5" className="cf-legend">
                   實體流 (factor / goods)：生產要素與商品
                 </text>
-                <line x1="290" y1="0" x2="326" y2="0" stroke="#8f2d22" strokeWidth="3" strokeDasharray="6 5" />
-                <circle cx="308" cy="0" r="4" fill="#8f2d22" />
-                <text x="336" y="5" className="cf-legend">
+                <line x1="320" y1="0" x2="356" y2="0" stroke="#8f2d22" strokeWidth="3" strokeDasharray="6 5" />
+                <circle cx="338" cy="0" r="4" fill="#8f2d22" />
+                <text x="366" y="5" className="cf-legend">
                   貨幣流 (currency)：錢的方向
                 </text>
               </g>
