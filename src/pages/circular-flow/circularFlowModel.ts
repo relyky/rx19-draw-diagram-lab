@@ -412,7 +412,7 @@ function transformationAmounts(
 /**
  * 推進模擬時間 dtMs;期間抵達的交易依抵達時間先後結算,數量於結算當下計算;
  * 「勞動與土地」結算後家戶剩下的 factor 閒置耗盡;有指定轉化的交易結算後同一時刻依 params 結算轉化。
- * 0 量的轉化與閒置耗盡不記錄。
+ * 只記錄數量大於 0 的事件:0 量的交易、轉化與閒置耗盡都不記錄。
  */
 export function advance(
   model: CircularFlowModel,
@@ -456,7 +456,9 @@ export function advance(
     const changes = transaction.pairs.map(([unit, flowKey]) =>
       apply(unit, flowDelta(unitOf.get(unit)!.flows[flowKey], quantity)),
     )
-    newEntries.unshift({ id: loggedCount++, kind: 'transaction', name: transaction.name, changes })
+    if (quantity > 0) {
+      newEntries.unshift({ id: loggedCount++, kind: 'transaction', name: transaction.name, changes })
+    }
 
     if (transaction.idleAfter) {
       const unit = transaction.idleAfter
