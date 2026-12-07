@@ -109,6 +109,10 @@
   color: var(--cf-sub);
 }
 
+.cf-stall {
+  color: var(--cf-bad);
+}
+
 .cf-diagram {
   width: 100%;
   height: auto;

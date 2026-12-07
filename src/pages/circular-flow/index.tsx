@@ -215,7 +215,18 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
         const prev = simRef.current
         const next = advance(model, prev, dt, paramsRef.current)
         simRef.current = next
-        if (next.loggedCount !== prev.loggedCount) setSim(next)
+        // 每多一個零交易週期就自動暫停一次(循環停擺);停擺標示變化也要重繪
+        if (next.stallCount !== prev.stallCount) {
+          pausedRef.current = true
+          setPaused(true)
+        }
+        if (
+          next.loggedCount !== prev.loggedCount ||
+          next.stalled !== prev.stalled ||
+          next.stallCount !== prev.stallCount
+        ) {
+          setSim(next)
+        }
       }
       const { timeMs } = simRef.current
       tracks.forEach((track, i) => {
@@ -276,6 +287,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
               <span role="status" className="cf-status">
                 {valid ? (
                   <>
+                    {sim.stalled && <strong className="cf-stall">循環停擺,請重設 ・ </strong>}
                     {paused ? '已暫停' : '運行中'} ・ 模擬時間 <span ref={timeRef} /> 秒
                   </>
                 ) : (
