@@ -1,4 +1,4 @@
-import { PARAM_SPECS, isValidParam } from './circularFlowModel'
+import { PARAM_SPECS, endowments, isValidParam } from './circularFlowModel'
 import type {
   CircularFlowModel,
   Flow,
@@ -138,7 +138,10 @@ export function validateModel(
   }
 
   check(
-    model.units.every((u) => u.factor >= 0 && u.goods >= 0 && u.currency >= 0),
+    // 檢查實際稟賦:家戶 factor 取當下的上限 L,而非模型資料上的值
+    Object.values(endowments(model, params)).every(
+      (h) => h.factor >= 0 && h.goods >= 0 && h.currency >= 0,
+    ),
     '經濟單位稟賦皆非負',
   )
 

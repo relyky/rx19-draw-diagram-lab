@@ -127,6 +127,13 @@ export const FIRM: UnitName = '企業'
 export const GOODS_MARKET: UnitName = '商品與服務市場'
 export const FACTOR_MARKET: UnitName = '生產要素市場'
 
+/** 交易名稱:交易表與數量公式共用的鍵。週期由「勞動與土地」開始、「買回商品」結束。 */
+export const LABOR_TRANSACTION = '勞動與土地'
+export const FACTOR_TRANSACTION = '生產要素'
+/** 企業銷售的交易;其數量即企業本期銷量。 */
+export const SALES_TRANSACTION = '產出商品'
+export const PURCHASE_TRANSACTION = '買回商品'
+
 export const TRANSFORMATION_NAMES: Record<TransformationKey, string> = {
   produce: '生產',
   consume: '消費',
@@ -135,7 +142,7 @@ export const TRANSFORMATION_NAMES: Record<TransformationKey, string> = {
 export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
   units: [
     {
-      name: '家戶',
+      name: HOUSEHOLD,
       role: '經濟主體',
       factor: 10,
       goods: 0,
@@ -149,7 +156,7 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
       },
     },
     {
-      name: '企業',
+      name: FIRM,
       role: '經濟主體',
       factor: 0,
       goods: 0,
@@ -163,7 +170,7 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
       },
     },
     {
-      name: '商品與服務市場',
+      name: GOODS_MARKET,
       role: '市場',
       factor: 0,
       goods: 0,
@@ -175,7 +182,7 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
       transformations: {},
     },
     {
-      name: '生產要素市場',
+      name: FACTOR_MARKET,
       role: '市場',
       factor: 0,
       goods: 0,
@@ -188,54 +195,54 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
     },
   ],
   paths: {
-    'path-goods-1': { kind: 'real', from: '家戶', to: '生產要素市場' },
-    'path-goods-2': { kind: 'real', from: '生產要素市場', to: '企業' },
-    'path-goods-3': { kind: 'real', from: '企業', to: '商品與服務市場' },
-    'path-goods-4': { kind: 'real', from: '商品與服務市場', to: '家戶' },
-    'path-money-1': { kind: 'money', from: '家戶', to: '商品與服務市場' },
-    'path-money-2': { kind: 'money', from: '商品與服務市場', to: '企業' },
-    'path-money-3': { kind: 'money', from: '企業', to: '生產要素市場' },
-    'path-money-4': { kind: 'money', from: '生產要素市場', to: '家戶' },
+    'path-goods-1': { kind: 'real', from: HOUSEHOLD, to: FACTOR_MARKET },
+    'path-goods-2': { kind: 'real', from: FACTOR_MARKET, to: FIRM },
+    'path-goods-3': { kind: 'real', from: FIRM, to: GOODS_MARKET },
+    'path-goods-4': { kind: 'real', from: GOODS_MARKET, to: HOUSEHOLD },
+    'path-money-1': { kind: 'money', from: HOUSEHOLD, to: GOODS_MARKET },
+    'path-money-2': { kind: 'money', from: GOODS_MARKET, to: FIRM },
+    'path-money-3': { kind: 'money', from: FIRM, to: FACTOR_MARKET },
+    'path-money-4': { kind: 'money', from: FACTOR_MARKET, to: HOUSEHOLD },
   },
   transactions: [
     {
-      name: '勞動與土地',
+      name: LABOR_TRANSACTION,
       realPath: 'path-goods-1',
       moneyPath: 'path-money-4',
       pairs: [
-        ['家戶', 'to_factor_market'],
-        ['生產要素市場', 'from_household'],
+        [HOUSEHOLD, 'to_factor_market'],
+        [FACTOR_MARKET, 'from_household'],
       ],
-      idleAfter: '家戶',
+      idleAfter: HOUSEHOLD,
     },
     {
-      name: '生產要素',
+      name: FACTOR_TRANSACTION,
       realPath: 'path-goods-2',
       moneyPath: 'path-money-3',
       pairs: [
-        ['生產要素市場', 'to_firm'],
-        ['企業', 'from_factor_market'],
+        [FACTOR_MARKET, 'to_firm'],
+        [FIRM, 'from_factor_market'],
       ],
-      then: ['企業', 'produce'],
+      then: [FIRM, 'produce'],
     },
     {
-      name: '產出商品',
+      name: SALES_TRANSACTION,
       realPath: 'path-goods-3',
       moneyPath: 'path-money-2',
       pairs: [
-        ['企業', 'to_goods_market'],
-        ['商品與服務市場', 'from_firm'],
+        [FIRM, 'to_goods_market'],
+        [GOODS_MARKET, 'from_firm'],
       ],
     },
     {
-      name: '買回商品',
+      name: PURCHASE_TRANSACTION,
       realPath: 'path-goods-4',
       moneyPath: 'path-money-1',
       pairs: [
-        ['商品與服務市場', 'to_household'],
-        ['家戶', 'from_goods_market'],
+        [GOODS_MARKET, 'to_household'],
+        [HOUSEHOLD, 'from_goods_market'],
       ],
-      then: ['家戶', 'consume'],
+      then: [HOUSEHOLD, 'consume'],
     },
   ],
 }
@@ -249,8 +256,6 @@ export interface UnitChange extends Delta {
 }
 
 export const IDLE_DEPLETION_NAME = '閒置耗盡'
-/** 企業銷售的交易;其數量即企業本期銷量。 */
-export const SALES_TRANSACTION = '產出商品'
 
 /** 「最近交易」的一筆紀錄:一筆交易、一次轉化或一次閒置耗盡。 */
 export interface LogEntry {
@@ -405,12 +410,12 @@ const QUANTITY_RULES: Record<
   string,
   (holdings: HoldingsByUnit, params: SimParams, history: SalesHistory) => number
 > = {
-  勞動與土地: (h, p, { lastSales }) =>
+  [LABOR_TRANSACTION]: (h, p, { lastSales }) =>
     Math.min(h[HOUSEHOLD].factor, firmHiringDemand(h, p, lastSales), h[FACTOR_MARKET].currency),
-  生產要素: (h) => Math.min(h[FACTOR_MARKET].factor, h[FIRM].currency),
-  產出商品: (h, p) =>
+  [FACTOR_TRANSACTION]: (h) => Math.min(h[FACTOR_MARKET].factor, h[FIRM].currency),
+  [SALES_TRANSACTION]: (h, p) =>
     Math.min(h[FIRM].goods, goodsMarketPurchaseDemand(h, p), h[GOODS_MARKET].currency),
-  買回商品: (h, p) =>
+  [PURCHASE_TRANSACTION]: (h, p) =>
     Math.min(h[GOODS_MARKET].goods, householdPurchaseDemand(h, p), h[HOUSEHOLD].currency),
 }
 
@@ -496,7 +501,6 @@ export function advance(
   let idleDepleted = sim.idleDepleted
   let lastSales = sim.lastSales
   let { cycleQuantity, stalled, stallCount } = sim
-  const lastTx = model.transactions.length - 1
 
   const apply = (unit: UnitName, delta: Delta): UnitChange => {
     const h = holdings[unit]
@@ -512,11 +516,11 @@ export function advance(
     const transaction = model.transactions[tx]
     const quantity = transactionQuantity(transaction, holdings, params, { lastSales })
     if (transaction.name === SALES_TRANSACTION) lastSales = quantity
-    // 循環停擺:週期由第一筆交易開始,最後一筆結算時若整個週期都沒成交即停擺
-    if (tx === 0) cycleQuantity = 0
+    // 循環停擺:週期由「勞動與土地」開始,「買回商品」結算時若整個週期都沒成交即停擺
+    if (transaction.name === LABOR_TRANSACTION) cycleQuantity = 0
     cycleQuantity += quantity
     if (quantity > 0) stalled = false
-    else if (tx === lastTx && cycleQuantity === 0) {
+    else if (transaction.name === PURCHASE_TRANSACTION && cycleQuantity === 0) {
       stalled = true
       stallCount++
     }

@@ -134,6 +134,12 @@ describe('validateModel', () => {
     expect(failed(model)).toEqual(['經濟單位稟賦皆非負'])
   })
 
+  it('稟賦檢查以實際稟賦為準:家戶 factor 取上限 L,不看模型資料上的值', () => {
+    const model = cloneModel()
+    model.units[0].factor = -1
+    expect(failed(model)).toEqual([])
+  })
+
   it.each([0, 6, 1.5, Number.NaN])('生產力 P 為 %s 時不通過', (bad) => {
     expect(
       failed(CIRCULAR_FLOW_MODEL, DIAGRAM_PATHS, { ...DEFAULT_PARAMS, productivity: bad }),
