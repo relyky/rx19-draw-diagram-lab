@@ -11,6 +11,7 @@ import {
   isValidParam,
   dotProgress,
   initialSim,
+  pendingQuantities,
 } from './circularFlowModel'
 import type {
   CircularFlowModel,
@@ -58,6 +59,12 @@ const FLOW_LABELS: { x: number; y: number; kind: FlowKind; text: string }[] = [
 ]
 
 const MAX_FRAME_MS = 100
+
+/** 每筆交易的兩顆圓點:實體流、貨幣流。 */
+const DOT_STYLES: { kind: FlowKind; r: number; flowName: string }[] = [
+  { kind: 'real', r: 5.5, flowName: '實體流' },
+  { kind: 'money', r: 5, flowName: '貨幣流' },
+]
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
 const isNegative = (h: Holdings) => h.factor < 0 || h.goods < 0 || h.currency < 0
@@ -169,7 +176,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
   const [selected, setSelected] = useState<UnitName | null>(null)
 
   const pathRefs = useRef<Record<string, SVGPathElement | null>>({})
-  const dotRefs = useRef<Record<string, SVGCircleElement | null>>({})
+  const dotRefs = useRef<Record<string, SVGGElement | null>>({})
   const timeRef = useRef<HTMLSpanElement | null>(null)
 
   useEffect(() => {
@@ -185,7 +192,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
     }))
 
     const placeDot = (
-      dot: SVGCircleElement | null | undefined,
+      dot: SVGGElement | null | undefined,
       track: { el: SVGPathElement | null | undefined; len: number },
       p: number | null,
     ) => {
@@ -195,8 +202,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
         return
       }
       const pt = track.el.getPointAtLength(track.len * p)
-      dot.setAttribute('cx', pt.x.toFixed(2))
-      dot.setAttribute('cy', pt.y.toFixed(2))
+      dot.setAttribute('transform', `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`)
       dot.setAttribute('opacity', '1')
     }
 
@@ -246,6 +252,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
   const conservation = checkConservation(sim)
   const { base, current } = conservation
   const { produce, consume } = sim.transformed
+  const quantities = pendingQuantities(model, sim, params)
 
   return (
     <div className="cf-page">
@@ -386,27 +393,30 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                 投資、政府支出、出口（把錢補回迴圈）
               </text>
 
+              {/* 數量大於 0 的交易才有圓點,旁標本筆數量;位置由動畫迴圈設定 */}
               <g>
-                {model.transactions.map((tx, i) => (
-                  <g key={tx.name}>
-                    <circle
-                      ref={(el) => {
-                        dotRefs.current[`${i}-real`] = el
-                      }}
-                      r="5.5"
-                      className="cf-dot-real"
-                      opacity="0"
-                    />
-                    <circle
-                      ref={(el) => {
-                        dotRefs.current[`${i}-money`] = el
-                      }}
-                      r="5"
-                      className="cf-dot-money"
-                      opacity="0"
-                    />
-                  </g>
-                ))}
+                {model.transactions.map((tx, i) =>
+                  quantities[i] > 0 ? (
+                    <g key={tx.name}>
+                      {DOT_STYLES.map(({ kind, r, flowName }) => (
+                        <g
+                          key={kind}
+                          ref={(el) => {
+                            dotRefs.current[`${i}-${kind}`] = el
+                          }}
+                          role="group"
+                          aria-label={`${tx.name} ${flowName}`}
+                          opacity="0"
+                        >
+                          <circle r={r} className={`cf-dot-${kind}`} />
+                          <text x="8" y="-6" className={`cf-dot-qty cf-dot-qty-${kind}`}>
+                            {quantities[i]}
+                          </text>
+                        </g>
+                      ))}
+                    </g>
+                  ) : null,
+                )}
               </g>
             </svg>
 

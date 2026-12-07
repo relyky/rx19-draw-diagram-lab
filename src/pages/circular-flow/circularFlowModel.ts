@@ -388,6 +388,18 @@ function transactionQuantity(
 }
 
 /**
+ * 各筆交易若在此刻結算的數量(依目前持有量與模擬參數),供圓點標示本筆數量;
+ * 實際數量仍於抵達結算當下計算。
+ */
+export function pendingQuantities(
+  model: CircularFlowModel,
+  sim: SimState,
+  params: SimParams,
+): number[] {
+  return model.transactions.map((t) => transactionQuantity(t, sim.holdings, params))
+}
+
+/**
  * 轉化在結算當下的投入量與產出量:
  * 生產投入企業全部 factor,產出 P 倍 goods;
  * 消費每 U 個 goods 恢復 1 factor,最多恢復到 L,不足 U 個不消費。

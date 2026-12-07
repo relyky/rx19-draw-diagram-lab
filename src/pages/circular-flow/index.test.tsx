@@ -8,6 +8,8 @@ const diagram = () => screen.getByRole('img', { name: '經濟循環流量圖' })
 const diagramUnit = (name: string) => within(diagram()).getByRole('button', { name })
 const card = (name: string) =>
   within(screen.getByRole('region', { name: '經濟單位' })).getByRole('button', { name })
+const dot = (name: string) => within(diagram()).getByRole('group', { name })
+const queryDot = (name: string) => within(diagram()).queryByRole('group', { name })
 const paramInput = (name: RegExp) =>
   within(screen.getByRole('region', { name: '模擬參數' })).getByRole('spinbutton', { name })
 
@@ -76,6 +78,25 @@ describe('CircularFlowView', () => {
     expect(screen.getByText('尚無交易')).toBeInTheDocument()
     expect(screen.getByText('✓ 上限 L 為 1–20 的整數')).toBeInTheDocument()
     expect(screen.queryByText(/^✗/)).not.toBeInTheDocument()
+  })
+
+  it('數量大於 0 的交易顯示實體流與貨幣流圓點及本筆數量;數量為 0 的交易不顯示圓點', () => {
+    render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
+    // 稟賦時:家戶可賣 L = 10 個 factor;其餘三筆交易的賣方尚無存量
+    expect(dot('勞動與土地 實體流')).toHaveTextContent('10')
+    expect(dot('勞動與土地 貨幣流')).toHaveTextContent('10')
+    for (const name of ['生產要素', '產出商品', '買回商品']) {
+      expect(queryDot(`${name} 實體流`)).not.toBeInTheDocument()
+      expect(queryDot(`${name} 貨幣流`)).not.toBeInTheDocument()
+    }
+  })
+
+  it('企業沒有現金時「勞動與土地」數量為 0,不顯示圓點', () => {
+    const brokeFirm = structuredClone(CIRCULAR_FLOW_MODEL)
+    brokeFirm.units.find((u) => u.name === '企業')!.currency = 0
+    render(<CircularFlowView model={brokeFirm} />)
+    expect(queryDot('勞動與土地 實體流')).not.toBeInTheDocument()
+    expect(queryDot('勞動與土地 貨幣流')).not.toBeInTheDocument()
   })
 
   it('暫停與繼續切換狀態', async () => {
