@@ -173,10 +173,50 @@ describe('advance:家戶只買需要的,整數消費', () => {
   })
 })
 
+describe('advance:企業以銷定產', () => {
+  /** 各週期「勞動與土地」結算的數量(以生產要素市場收到的 factor 計)。 */
+  function hiresPerCycle(p: SimParams, cycles: number): number[] {
+    const hires: number[] = []
+    let sim = initialSim(model, p)
+    for (let c = 1; c <= cycles; c++) {
+      const before = sim.holdings['生產要素市場'].factor
+      sim = advance(model, sim, c * 3000 - sim.timeMs, p)
+      hires.push(sim.holdings['生產要素市場'].factor - before)
+      sim = advance(model, sim, 750, p) // 「生產要素」把 factor 清空
+    }
+    return hires
+  }
+
+  it('第一期僱滿 L', () => {
+    expect(hiresPerCycle(params({ productivity: 5, laborCap: 10 }), 1)).toEqual([10])
+  })
+
+  it('P = 5:第一期賣不完的存貨足以支應上期銷量,第二期起不再僱人', () => {
+    expect(hiresPerCycle(params({ productivity: 5 }), 3)).toEqual([10, 0, 0])
+  })
+
+  it('P = 2:存貨賣完後,依 ceil((上期銷量 − 存貨) ÷ P) 僱用', () => {
+    // 第一期產出 20 賣 10;第二期不僱,賣掉剩下 10;第三期 ceil((10 − 0) ÷ 2) = 5
+    expect(hiresPerCycle(params({ productivity: 2 }), 3)).toEqual([10, 0, 5])
+  })
+
+  it('P = U = 1:每期都僱滿 L', () => {
+    expect(hiresPerCycle(DEFAULT_PARAMS, 6)).toEqual([10, 10, 10, 10, 10, 10])
+  })
+
+  it('重設(initialSim)後重新從第一期開始,僱滿 L', () => {
+    const p = params({ productivity: 5 })
+    const stalled = run(12000, () => p)
+    expect(stalled.holdings['企業'].goods).toBeGreaterThan(0)
+    const reset = advance(model, initialSim(model, p), 3000, p)
+    expect(reset.holdings['生產要素市場'].factor).toBe(10)
+  })
+})
+
 describe('advance:中途改變模擬參數', () => {
-  it('改 L 不扣既有 factor,下一次「勞動與土地」以新 L 僱用,剩下的閒置耗盡', () => {
-    const sim = run(6000, (t) => (t < 5500 ? DEFAULT_PARAMS : params({ laborCap: 4 })), undefined, (s) => {
-      if (s.timeMs === 5750) expect(s.holdings['家戶'].factor).toBe(10)
+  it('改 L 不扣既有 factor,第一期「勞動與土地」以新 L 僱用,剩下的閒置耗盡', () => {
+    const sim = run(3000, (t) => (t < 2500 ? DEFAULT_PARAMS : params({ laborCap: 4 })), undefined, (s) => {
+      if (s.timeMs === 2750) expect(s.holdings['家戶'].factor).toBe(10)
     })
     expect(sim.log[1]).toMatchObject({
       name: '勞動與土地',
@@ -191,8 +231,8 @@ describe('advance:中途改變模擬參數', () => {
 
   it('改 P 從下一次生產生效', () => {
     const sim = run(6750, (t) => (t < 4000 ? DEFAULT_PARAMS : params({ productivity: 4 })))
-    // 3.75 秒生產 ×1、6.75 秒生產 ×4
-    expect(sim.transformed.produce).toEqual({ input: 20, output: 50 })
+    // 3.75 秒僱 10、生產 ×1;6.75 秒以銷定產僱 ceil(10 ÷ 4) = 3、生產 ×4
+    expect(sim.transformed.produce).toEqual({ input: 13, output: 22 })
   })
 })
 
