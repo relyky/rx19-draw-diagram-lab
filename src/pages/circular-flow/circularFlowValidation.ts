@@ -41,20 +41,20 @@ interface PairFlow {
   flow: Flow
 }
 
-/** 實體流的增減:取有在搬的那種實體量。 */
-const realDelta = (f: Flow) => (f.factor_delta !== 0 ? f.factor_delta : f.goods_delta)
+/** 實體流的方向:取有在搬的那種實體量。 */
+const realDir = (f: Flow) => (f.factor_dir !== 0 ? f.factor_dir : f.goods_dir)
 
-/** 路徑方向(付出 → 收到)是否與交易表一致:delta 為負者付出、為正者收到。 */
+/** 路徑方向(付出 → 收到)是否與交易表一致:方向為負者付出、為正者收到。 */
 function directionMatches(
   model: CircularFlowModel,
   pathId: string,
   kind: FlowKind,
   items: PairFlow[],
-  delta: (f: Flow) => number,
+  dir: (f: Flow) => number,
 ): boolean {
   const path = model.paths[pathId]
-  const giver = items.find((x) => delta(x.flow) < 0)
-  const receiver = items.find((x) => delta(x.flow) > 0)
+  const giver = items.find((x) => dir(x.flow) < 0)
+  const receiver = items.find((x) => dir(x.flow) > 0)
   return (
     !!path &&
     !!giver &&
@@ -95,21 +95,22 @@ export function validateModel(
     if (exists) {
       const pairFlows = items as PairFlow[]
 
-      const movesFactor = pairFlows.some((x) => x.flow.factor_delta !== 0)
-      const movesGoods = pairFlows.some((x) => x.flow.goods_delta !== 0)
+      const movesFactor = pairFlows.some((x) => x.flow.factor_dir !== 0)
+      const movesGoods = pairFlows.some((x) => x.flow.goods_dir !== 0)
       check(movesFactor !== movesGoods, `${tx.name}：實體流恰好搬一種實體量`)
 
-      const sumsToZero = (['factor_delta', 'goods_delta', 'currency_delta'] as const).every(
+      // 兩端以同一數量結算,方向相加為 0 即任何數量下增減相加為 0。
+      const sumsToZero = (['factor_dir', 'goods_dir', 'currency_dir'] as const).every(
         (k) => pairFlows.reduce((a, x) => a + x.flow[k], 0) === 0,
       )
       check(sumsToZero, `${tx.name}：factor、goods、currency 兩端增減各自相加為 0`)
 
       check(
-        directionMatches(model, tx.realPath, 'real', pairFlows, realDelta),
+        directionMatches(model, tx.realPath, 'real', pairFlows, realDir),
         `${tx.name}：實體流箭頭方向與交易表一致`,
       )
       check(
-        directionMatches(model, tx.moneyPath, 'money', pairFlows, (f) => f.currency_delta),
+        directionMatches(model, tx.moneyPath, 'money', pairFlows, (f) => f.currency_dir),
         `${tx.name}：貨幣流箭頭方向與交易表一致`,
       )
     }

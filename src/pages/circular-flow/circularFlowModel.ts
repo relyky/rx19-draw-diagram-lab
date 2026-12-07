@@ -7,10 +7,33 @@ export type UnitRole = '經濟主體' | '市場'
 /** 實體量的種類:生產要素量、商品量。 */
 export type RealKind = 'factor' | 'goods'
 
+/** 方向:−1 付出、+1 收到、0 不涉及。 */
+export type Direction = -1 | 0 | 1
+
+/**
+ * 交易中一端的 flow:只記各量的方向,不記數量;
+ * 數量在結算當下計算,增減 = 方向 × 數量(單價一律 1,貨幣金額 = 數量)。
+ */
 export interface Flow {
+  factor_dir: Direction
+  goods_dir: Direction
+  currency_dir: Direction
+}
+
+/** 一端在一筆交易或轉化中的實際增減。 */
+export interface Delta {
   factor_delta: number
   goods_delta: number
   currency_delta: number
+}
+
+/** flow 以數量 quantity 結算時的增減。 */
+export function flowDelta(flow: Flow, quantity: number): Delta {
+  return {
+    factor_delta: flow.factor_dir * quantity,
+    goods_delta: flow.goods_dir * quantity,
+    currency_delta: flow.currency_dir * quantity,
+  }
 }
 
 export interface Holdings {
@@ -74,6 +97,13 @@ export const MIN_RATIO = 1
 export const MAX_RATIO = 5
 export const DEFAULT_RATIOS: TransformationRatios = { produce: 1, consume: 1 }
 
+/** 模擬參數:不屬於模擬狀態,重設時保留,改變後下一次用到的計算即採用。 */
+export interface SimParams {
+  ratios: TransformationRatios
+}
+
+export const DEFAULT_PARAMS: SimParams = { ratios: DEFAULT_RATIOS }
+
 /** 轉化比率須為 MIN_RATIO–MAX_RATIO 的整數。 */
 export const isValidRatio = (n: number) =>
   Number.isInteger(n) && n >= MIN_RATIO && n <= MAX_RATIO
@@ -92,8 +122,8 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
       goods: 0,
       currency: 10,
       flows: {
-        to_factor_market: { factor_delta: -1, goods_delta: 0, currency_delta: 1 },
-        from_goods_market: { factor_delta: 0, goods_delta: 1, currency_delta: -1 },
+        to_factor_market: { factor_dir: -1, goods_dir: 0, currency_dir: 1 },
+        from_goods_market: { factor_dir: 0, goods_dir: 1, currency_dir: -1 },
       },
       transformations: {
         consume: { factor_delta: 1, goods_delta: -1 },
@@ -106,8 +136,8 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
       goods: 0,
       currency: 30,
       flows: {
-        from_factor_market: { factor_delta: 1, goods_delta: 0, currency_delta: -1 },
-        to_goods_market: { factor_delta: 0, goods_delta: -1, currency_delta: 1 },
+        from_factor_market: { factor_dir: 1, goods_dir: 0, currency_dir: -1 },
+        to_goods_market: { factor_dir: 0, goods_dir: -1, currency_dir: 1 },
       },
       transformations: {
         produce: { factor_delta: -1, goods_delta: 1 },
@@ -120,8 +150,8 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
       goods: 0,
       currency: 0,
       flows: {
-        from_firm: { factor_delta: 0, goods_delta: 1, currency_delta: -1 },
-        to_household: { factor_delta: 0, goods_delta: -1, currency_delta: 1 },
+        from_firm: { factor_dir: 0, goods_dir: 1, currency_dir: -1 },
+        to_household: { factor_dir: 0, goods_dir: -1, currency_dir: 1 },
       },
       transformations: {},
     },
@@ -132,8 +162,8 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
       goods: 0,
       currency: 0,
       flows: {
-        from_household: { factor_delta: 1, goods_delta: 0, currency_delta: -1 },
-        to_firm: { factor_delta: -1, goods_delta: 0, currency_delta: 1 },
+        from_household: { factor_dir: 1, goods_dir: 0, currency_dir: -1 },
+        to_firm: { factor_dir: -1, goods_dir: 0, currency_dir: 1 },
       },
       transformations: {},
     },
@@ -194,7 +224,7 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
 
 export type HoldingsByUnit = Record<string, Holdings>
 
-export interface UnitChange extends Flow {
+export interface UnitChange extends Delta {
   unit: UnitName
 }
 
@@ -285,14 +315,24 @@ export function dotProgress(i: number, timeMs: number): number | null {
 }
 
 /**
- * 推進模擬時間 dtMs;期間抵達的交易依抵達時間先後結算,
- * 有指定轉化的交易結算後同一時刻依 ratios 結算轉化。
+ * 交易在結算當下的數量(兩端共用,單價 1):
+ * 可依當下持有量(已含同次推進中先前的結算)與模擬參數計算;目前一律為 1。
+ */
+const transactionQuantity: (
+  transaction: Transaction,
+  holdings: HoldingsByUnit,
+  params: SimParams,
+) => number = () => 1
+
+/**
+ * 推進模擬時間 dtMs;期間抵達的交易依抵達時間先後結算,數量於結算當下計算;
+ * 有指定轉化的交易結算後同一時刻依 params 的轉化比率結算轉化。
  */
 export function advance(
   model: CircularFlowModel,
   sim: SimState,
   dtMs: number,
-  ratios: TransformationRatios,
+  params: SimParams,
 ): SimState {
   const timeMs = sim.timeMs + dtMs
   const events: { at: number; tx: number }[] = []
@@ -313,7 +353,7 @@ export function advance(
   const newEntries: LogEntry[] = []
   let loggedCount = sim.loggedCount
 
-  const apply = (unit: UnitName, delta: Flow): UnitChange => {
+  const apply = (unit: UnitName, delta: Delta): UnitChange => {
     const h = holdings[unit]
     holdings[unit] = {
       factor: h.factor + delta.factor_delta,
@@ -325,17 +365,18 @@ export function advance(
 
   for (const { tx } of events) {
     const transaction = model.transactions[tx]
+    const quantity = transactionQuantity(transaction, holdings, params)
     const changes = transaction.pairs.map(([unit, flowKey]) =>
-      apply(unit, unitOf.get(unit)!.flows[flowKey]),
+      apply(unit, flowDelta(unitOf.get(unit)!.flows[flowKey], quantity)),
     )
     newEntries.unshift({ id: loggedCount++, kind: 'transaction', name: transaction.name, changes })
 
     if (transaction.then) {
       const [unit, key] = transaction.then
       const t = unitOf.get(unit)!.transformations[key]!
-      const n = ratios[key]
+      const n = params.ratios[key]
       const scale = (d: number) => (d > 0 ? d * n : d)
-      const delta: Flow = {
+      const delta: Delta = {
         factor_delta: scale(t.factor_delta),
         goods_delta: scale(t.goods_delta),
         currency_delta: 0,

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import {
   CIRCULAR_FLOW_MODEL,
-  DEFAULT_RATIOS,
+  DEFAULT_PARAMS,
   MAX_RATIO,
   MIN_RATIO,
   TRANSFORMATION_NAMES,
@@ -17,9 +17,9 @@ import type {
   FlowKind,
   Holdings,
   LogEntry,
+  SimParams,
   Transformation,
   TransformationKey,
-  TransformationRatios,
   UnitName,
 } from './circularFlowModel'
 import { validateModel } from './circularFlowValidation'
@@ -136,9 +136,10 @@ function activateOnKey(e: KeyboardEvent, action: () => void) {
 }
 
 export function CircularFlowView({ model }: { model: CircularFlowModel }) {
-  // 轉化比率不屬於模擬狀態:重設時保留,改變後下一次轉化即採用。
-  const [ratios, setRatios] = useState<TransformationRatios>(DEFAULT_RATIOS)
-  const ratiosRef = useRef(ratios)
+  // 模擬參數不屬於模擬狀態:重設時保留,改變後下一次用到的計算即採用。
+  const [params, setParams] = useState<SimParams>(DEFAULT_PARAMS)
+  const paramsRef = useRef(params)
+  const { ratios } = params
   const checks = useMemo(
     () => validateModel(model, DIAGRAM_PATH_IDS, ratios),
     [model, ratios],
@@ -191,7 +192,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
       lastTs = ts
       if (!pausedRef.current) {
         const prev = simRef.current
-        const next = advance(model, prev, dt, ratiosRef.current)
+        const next = advance(model, prev, dt, paramsRef.current)
         simRef.current = next
         if (next.loggedCount !== prev.loggedCount) setSim(next)
       }
@@ -220,9 +221,9 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
   }
 
   const setRatio = (key: TransformationKey, n: number) => {
-    const next = { ...ratiosRef.current, [key]: n }
-    ratiosRef.current = next
-    setRatios(next)
+    const next = { ...paramsRef.current, ratios: { ...paramsRef.current.ratios, [key]: n } }
+    paramsRef.current = next
+    setParams(next)
   }
 
   const toggleSelect = (name: UnitName) => setSelected((cur) => (cur === name ? null : name))
@@ -460,8 +461,8 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                   <ul className="cf-flows">
                     {Object.entries(u.flows).map(([key, f]) => (
                       <li key={key}>
-                        <code>{key}</code>：factor_delta {signed(f.factor_delta)}，goods_delta{' '}
-                        {signed(f.goods_delta)}，currency_delta {signed(f.currency_delta)}
+                        <code>{key}</code>：factor_delta {signed(f.factor_dir)}，goods_delta{' '}
+                        {signed(f.goods_dir)}，currency_delta {signed(f.currency_dir)}
                       </li>
                     ))}
                     {(Object.entries(u.transformations) as [TransformationKey, Transformation][]).map(
