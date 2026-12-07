@@ -281,6 +281,12 @@ export interface SimState {
   loggedCount: number
   /** 企業上期銷量:上一筆「產出商品」的數量;null 表示尚未銷售過(第一期)。 */
   lastSales: number | null
+  /** 本週期至今各筆交易數量的總和;週期由「勞動與土地」開始。 */
+  cycleQuantity: number
+  /** 循環停擺:最近一個完整週期四筆交易數量都是 0;有交易成交即取消。 */
+  stalled: boolean
+  /** 累計偵測到的零交易週期數;介面層每多一個即再暫停一次。 */
+  stallCount: number
 }
 
 export function initialSim(model: CircularFlowModel, params: SimParams): SimState {
@@ -294,6 +300,9 @@ export function initialSim(model: CircularFlowModel, params: SimParams): SimStat
     log: [],
     loggedCount: 0,
     lastSales: null,
+    cycleQuantity: 0,
+    stalled: false,
+    stallCount: 0,
   }
 }
 
@@ -458,6 +467,7 @@ function transformationAmounts(
  * 「產出商品」的數量記為企業上期銷量,供下一次「勞動與土地」以銷定產;
  * 「勞動與土地」結算後家戶剩下的 factor 閒置耗盡;有指定轉化的交易結算後同一時刻依 params 結算轉化。
  * 只記錄數量大於 0 的事件:0 量的交易、轉化與閒置耗盡都不記錄。
+ * 一整個週期四筆交易數量都是 0 即標示循環停擺並累計 stallCount;有成交即取消標示。
  */
 export function advance(
   model: CircularFlowModel,
@@ -485,6 +495,8 @@ export function advance(
   let loggedCount = sim.loggedCount
   let idleDepleted = sim.idleDepleted
   let lastSales = sim.lastSales
+  let { cycleQuantity, stalled, stallCount } = sim
+  const lastTx = model.transactions.length - 1
 
   const apply = (unit: UnitName, delta: Delta): UnitChange => {
     const h = holdings[unit]
@@ -500,6 +512,14 @@ export function advance(
     const transaction = model.transactions[tx]
     const quantity = transactionQuantity(transaction, holdings, params, { lastSales })
     if (transaction.name === SALES_TRANSACTION) lastSales = quantity
+    // 循環停擺:週期由第一筆交易開始,最後一筆結算時若整個週期都沒成交即停擺
+    if (tx === 0) cycleQuantity = 0
+    cycleQuantity += quantity
+    if (quantity > 0) stalled = false
+    else if (tx === lastTx && cycleQuantity === 0) {
+      stalled = true
+      stallCount++
+    }
     const changes = transaction.pairs.map(([unit, flowKey]) =>
       apply(unit, flowDelta(unitOf.get(unit)!.flows[flowKey], quantity)),
     )
@@ -543,5 +563,17 @@ export function advance(
     }
   }
   const log = [...newEntries, ...sim.log].slice(0, MAX_LOG)
-  return { ...sim, timeMs, holdings, transformed, idleDepleted, log, loggedCount, lastSales }
+  return {
+    ...sim,
+    timeMs,
+    holdings,
+    transformed,
+    idleDepleted,
+    log,
+    loggedCount,
+    lastSales,
+    cycleQuantity,
+    stalled,
+    stallCount,
+  }
 }

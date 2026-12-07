@@ -237,6 +237,57 @@ describe('advance:市場只買下游接得住的量,不囤貨', () => {
   })
 })
 
+describe('advance:循環停擺', () => {
+  it('P = 5、U = 1、L = 10:第 3 週期最後一筆交易結算時回報停擺', () => {
+    const p = params({ productivity: 5 })
+    // 第 3 週期:「勞動與土地」於 9 秒抵達,「買回商品」於 11.25 秒抵達
+    const before = advance(model, initialSim(model, p), 11000, p)
+    expect(before.stalled).toBe(false)
+    const after = advance(model, before, 250, p)
+    expect(after.stalled).toBe(true)
+  })
+
+  it('停擺後每個零交易週期都再回報一次', () => {
+    const p = params({ productivity: 5 })
+    const sim = run(11250, () => p)
+    expect(sim.stallCount).toBe(1)
+    expect(run(3000, () => p, sim).stallCount).toBe(2)
+    expect(run(6000, () => p, sim).stallCount).toBe(3)
+  })
+
+  it('U = 2 同樣會停擺', () => {
+    const p = params({ upkeep: 2 })
+    expect(run(30000, () => p).stalled).toBe(true)
+  })
+
+  it('P = U = 1 永不停擺', () => {
+    let stalled = false
+    run(60000, () => DEFAULT_PARAMS, undefined, (s) => {
+      stalled ||= s.stalled || s.stallCount > 0
+    })
+    expect(stalled).toBe(false)
+  })
+
+  it('有交易成交即取消停擺標示', () => {
+    const p = params({ productivity: 5 })
+    const stalled = run(11250, () => p)
+    // 外力讓家戶重新有現金,下一週期「產出商品」(13.5 秒)便有成交
+    const revived: SimState = {
+      ...stalled,
+      holdings: { ...stalled.holdings, 家戶: { factor: 0, goods: 0, currency: 10 } },
+    }
+    const next = advance(model, revived, 13500 - revived.timeMs, p)
+    expect(next.stalled).toBe(false)
+    expect(next.stallCount).toBe(1)
+  })
+
+  it('初始狀態未停擺', () => {
+    const sim = initialSim(model, DEFAULT_PARAMS)
+    expect(sim.stalled).toBe(false)
+    expect(sim.stallCount).toBe(0)
+  })
+})
+
 describe('advance:企業以銷定產', () => {
   /** 各週期「勞動與土地」結算的數量(以生產要素市場收到的 factor 計)。 */
   function hiresPerCycle(p: SimParams, cycles: number): number[] {
