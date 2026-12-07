@@ -8,8 +8,8 @@ const diagram = () => screen.getByRole('img', { name: '經濟循環流量圖' })
 const diagramUnit = (name: string) => within(diagram()).getByRole('button', { name })
 const card = (name: string) =>
   within(screen.getByRole('region', { name: '經濟單位' })).getByRole('button', { name })
-const ratioInput = (name: RegExp) =>
-  within(screen.getByRole('region', { name: '轉化比率' })).getByRole('spinbutton', { name })
+const paramInput = (name: RegExp) =>
+  within(screen.getByRole('region', { name: '模擬參數' })).getByRole('spinbutton', { name })
 
 describe('CircularFlowView', () => {
   it('圖面徽章顯示各經濟單位稟賦的三種持有量', () => {
@@ -21,29 +21,32 @@ describe('CircularFlowView', () => {
       within(diagramUnit('企業')).getByText('factor 0 · goods 0 · currency 30'),
     ).toBeInTheDocument()
     expect(
-      within(diagramUnit('商品與服務市場')).getByText('factor 0 · goods 0 · currency 0'),
+      within(diagramUnit('商品與服務市場')).getByText('factor 0 · goods 0 · currency 400'),
     ).toBeInTheDocument()
   })
 
-  it('卡片列出角色、三欄持有量、稟賦、flows 與 transformations', () => {
+  it('卡片列出角色、三欄持有量、稟賦、家戶上限 L、flows 方向與 transformations', () => {
     render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
     const household = card('家戶')
     expect(household).toHaveTextContent('經濟主體')
     expect(household).toHaveTextContent('目前：factor 10 ｜ goods 0 ｜ currency 10')
     expect(household).toHaveTextContent('稟賦：factor 10 ｜ goods 0 ｜ currency 10')
-    expect(household).toHaveTextContent(
-      'to_factor_market：factor_delta -1，goods_delta 0，currency_delta +1',
-    )
-    expect(household).toHaveTextContent('consume（消費）：goods -1 → factor +n')
-    expect(card('企業')).toHaveTextContent('produce（生產）：factor -1 → goods +n')
+    expect(household).toHaveTextContent('上限 L：10')
+    expect(household).toHaveTextContent('to_factor_market：付出 factor，收到 currency')
+    expect(household).toHaveTextContent('consume（消費）：U goods → 1 factor')
+    expect(card('企業')).toHaveTextContent('produce（生產）：1 factor → P goods')
+    expect(card('企業')).not.toHaveTextContent('上限 L')
     expect(card('生產要素市場')).toHaveTextContent('市場')
+    expect(card('生產要素市場')).toHaveTextContent('稟賦：factor 0 ｜ goods 0 ｜ currency 400')
   })
 
   it('守恆檢查列顯示 currency 不變量、factor / goods 帳務式與 Σ 實體量', () => {
     render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
     const note = screen.getByText(/守恆檢查/)
-    expect(note).toHaveTextContent('Σ currency 40（基準 40）')
-    expect(note).toHaveTextContent('factor：Σ 10 − 稟賦 10 = 消費產出 0 − 生產投入 0')
+    expect(note).toHaveTextContent('Σ currency 840（基準 840）')
+    expect(note).toHaveTextContent(
+      'factor：Σ 10 − 稟賦 10 = 消費恢復 0 − 生產投入 0 − 閒置耗盡 0',
+    )
     expect(note).toHaveTextContent('goods：Σ 0 − 稟賦 0 = 生產產出 0 − 消費投入 0')
     expect(note).toHaveTextContent('Σ 實體量 10（factor 10 + goods 0，僅供參考）')
     expect(note).toHaveTextContent('通過 ✓')
@@ -71,7 +74,7 @@ describe('CircularFlowView', () => {
     render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
     expect(screen.getByRole('status')).toHaveTextContent('運行中')
     expect(screen.getByText('尚無交易')).toBeInTheDocument()
-    expect(screen.getByText('✓ 轉化比率為 1–5 的整數')).toBeInTheDocument()
+    expect(screen.getByText('✓ 上限 L 為 1–20 的整數')).toBeInTheDocument()
     expect(screen.queryByText(/^✗/)).not.toBeInTheDocument()
   })
 
@@ -84,41 +87,57 @@ describe('CircularFlowView', () => {
     expect(screen.getByRole('status')).toHaveTextContent('運行中')
   })
 
-  it('轉化比率卡片位於側欄第一塊,預設皆為 1', () => {
+  it('模擬參數卡片位於側欄第一塊,預設 P = 1、U = 1、L = 10', () => {
     render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(headings.slice(-3)).toEqual(['轉化比率', '經濟單位', '模型檢查'])
-    expect(ratioInput(/生產/)).toHaveValue(1)
-    expect(ratioInput(/消費/)).toHaveValue(1)
-    expect(ratioInput(/生產/)).toHaveAttribute('min', '1')
-    expect(ratioInput(/生產/)).toHaveAttribute('max', '5')
+    expect(headings.slice(-3)).toEqual(['模擬參數', '經濟單位', '模型檢查'])
+    expect(paramInput(/生產力 P/)).toHaveValue(1)
+    expect(paramInput(/生活耗用 U/)).toHaveValue(1)
+    expect(paramInput(/上限 L/)).toHaveValue(10)
+    expect(paramInput(/生產力 P/)).toHaveAttribute('min', '1')
+    expect(paramInput(/生產力 P/)).toHaveAttribute('max', '5')
+    expect(paramInput(/上限 L/)).toHaveAttribute('min', '1')
+    expect(paramInput(/上限 L/)).toHaveAttribute('max', '20')
   })
 
-  it('輸入 1–5 以外的值不採用,離開欄位後回到目前比率', async () => {
+  it.each([
+    [/生產力 P/, '9', 1],
+    [/生活耗用 U/, '0', 1],
+    [/上限 L/, '0', 10],
+  ])('輸入範圍外的值不採用,離開欄位後回到目前的值(%s)', async (name, bad, kept) => {
     const user = userEvent.setup()
     render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
-    const produce = ratioInput(/生產/)
-    await user.clear(produce)
-    await user.type(produce, '9')
+    const input = paramInput(name)
+    await user.clear(input)
+    await user.type(input, bad)
     await user.tab()
-    expect(produce).toHaveValue(1)
+    expect(input).toHaveValue(kept)
     expect(screen.queryByText(/^✗/)).not.toBeInTheDocument()
   })
 
-  it('重設保留目前比率;重新進頁面回到預設 1', async () => {
+  it('重設保留 P、U、L,家戶 factor 稟賦跟著 L;重新進頁面回到預設', async () => {
     const user = userEvent.setup()
     const { unmount } = render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
-    await user.clear(ratioInput(/生產/))
-    await user.type(ratioInput(/生產/), '3')
+    await user.clear(paramInput(/生產力 P/))
+    await user.type(paramInput(/生產力 P/), '3')
+    await user.clear(paramInput(/上限 L/))
+    await user.type(paramInput(/上限 L/), '6')
+    expect(card('家戶')).toHaveTextContent('上限 L：6')
     await user.click(screen.getByRole('button', { name: '重設' }))
-    expect(ratioInput(/生產/)).toHaveValue(3)
+    expect(paramInput(/生產力 P/)).toHaveValue(3)
+    expect(paramInput(/上限 L/)).toHaveValue(6)
     expect(screen.getByText('尚無交易')).toBeInTheDocument()
+    expect(card('家戶')).toHaveTextContent('稟賦：factor 6 ｜ goods 0 ｜ currency 10')
+    expect(
+      within(diagramUnit('家戶')).getByText('factor 6 · goods 0 · currency 10'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/守恆檢查/)).toHaveTextContent('factor：Σ 6 − 稟賦 6')
 
     unmount()
     render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
-    expect(ratioInput(/生產/)).toHaveValue(1)
+    expect(paramInput(/生產力 P/)).toHaveValue(1)
+    expect(paramInput(/上限 L/)).toHaveValue(10)
   })
-
   it('模型檢查未通過時顯示 ✗ 且動畫不啟動', () => {
     const broken = structuredClone(CIRCULAR_FLOW_MODEL)
     broken.transactions[1].then = ['企業', 'consume']

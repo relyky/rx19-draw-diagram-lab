@@ -1,11 +1,12 @@
-import { MAX_RATIO, MIN_RATIO, isValidRatio } from './circularFlowModel'
+import { PARAM_SPECS, isValidParam } from './circularFlowModel'
 import type {
   CircularFlowModel,
   Flow,
   FlowKind,
   RealKind,
+  SimParams,
+  SimParamKey,
   TransformationKey,
-  TransformationRatios,
   UnitName,
 } from './circularFlowModel'
 
@@ -66,13 +67,13 @@ function directionMatches(
 }
 
 /**
- * 檢查模型資料、轉化比率與圖面路徑是否一致;任一項未通過時不應啟動動畫。
+ * 檢查模型資料、模擬參數與圖面路徑是否一致;任一項未通過時不應啟動動畫。
  * diagramPathIds:圖面上實際繪出的路徑 id。
  */
 export function validateModel(
   model: CircularFlowModel,
   diagramPathIds: readonly string[],
-  ratios: TransformationRatios,
+  params: SimParams,
 ): CheckResult[] {
   const results: CheckResult[] = []
   const check = (ok: boolean, label: string) => results.push({ ok, label })
@@ -131,18 +132,20 @@ export function validateModel(
       owners.length === 1 &&
       owners[0].name === rule.owner &&
       !!t &&
-      t[`${rule.input}_delta`] === -1 &&
-      t[`${rule.output}_delta`] === 1
-    check(
-      ok,
-      `${rule.label}：只屬於${rule.owner}，${rule.input} 投入 −1、${rule.output} 產出 +n`,
-    )
+      t[`${rule.input}_dir`] === -1 &&
+      t[`${rule.output}_dir`] === 1
+    check(ok, `${rule.label}：只屬於${rule.owner}，${rule.input} → ${rule.output}`)
   }
 
   check(
-    Object.values(ratios).every(isValidRatio),
-    `轉化比率為 ${MIN_RATIO}–${MAX_RATIO} 的整數`,
+    model.units.every((u) => u.factor >= 0 && u.goods >= 0 && u.currency >= 0),
+    '經濟單位稟賦皆非負',
   )
+
+  for (const key of Object.keys(PARAM_SPECS) as SimParamKey[]) {
+    const { name, symbol, min, max } = PARAM_SPECS[key]
+    check(isValidParam(key, params[key]), `${name} ${symbol} 為 ${min}–${max} 的整數`)
+  }
 
   const pathIds = Object.keys(model.paths)
   const onePerPath =
