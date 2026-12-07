@@ -168,7 +168,9 @@ describe('advance:家戶只買需要的,整數消費', () => {
       changes: [{ unit: '家戶', factor_delta: 6, goods_delta: -18, currency_delta: 0 }],
     })
     expect(sim.holdings['家戶']).toEqual({ factor: 6, goods: 2, currency: 0 })
-    expect(sim.holdings['商品與服務市場']).toEqual({ factor: 0, goods: 10, currency: 390 })
+    // 市場只向企業買家戶付得起的 20 個,不囤貨;賣不掉的 10 個留在企業
+    expect(sim.holdings['商品與服務市場']).toEqual({ factor: 0, goods: 0, currency: 400 })
+    expect(sim.holdings['企業']).toEqual({ factor: 0, goods: 10, currency: 40 })
     expect(sim.transformed.consume).toEqual({ input: 18, output: 6 })
   })
 
@@ -181,6 +183,57 @@ describe('advance:家戶只買需要的,整數消費', () => {
     sim = advance(model, sim, 3000, p)
     expect(sim.holdings['家戶']).toEqual({ factor: 0, goods: 2, currency: 10 })
     expect(sim.log[0].name).toBe('買回商品')
+  })
+})
+
+describe('advance:市場只買下游接得住的量,不囤貨', () => {
+  it('商品與服務市場已有存貨時,「產出商品」扣掉存貨,只補到家戶買得起且需要的量', () => {
+    const stocked = structuredClone(model)
+    stocked.units.find((u) => u.name === '商品與服務市場')!.goods = 4
+    const sim = advance(stocked, initialSim(stocked, DEFAULT_PARAMS), 4500, DEFAULT_PARAMS)
+    // 家戶需求 10、現金 20 → 下游接得住 10,市場已有 4,只再買 6
+    expect(sim.log[0]).toMatchObject({
+      name: '產出商品',
+      changes: [
+        { unit: '企業', goods_delta: -6, currency_delta: 6 },
+        { unit: '商品與服務市場', goods_delta: 6, currency_delta: -6 },
+      ],
+    })
+    expect(sim.lastSales).toBe(6)
+    const bought = advance(stocked, sim, 750, DEFAULT_PARAMS)
+    expect(bought.holdings['商品與服務市場'].goods).toBe(0)
+  })
+
+  it('家戶現金不足需求時,市場只買家戶付得起的量', () => {
+    // P = U = 3:企業產出 30,家戶需求 30,只有 20 元
+    const p = params({ productivity: 3, upkeep: 3 })
+    const sim = advance(model, initialSim(model, p), 4500, p)
+    expect(sim.log[0]).toMatchObject({
+      name: '產出商品',
+      changes: [{ unit: '企業', goods_delta: -20 }, { unit: '商品與服務市場', goods_delta: 20 }],
+    })
+  })
+
+  it('§8.4 範例 P = 5、U = 1、L = 10:第 3 週期四筆交易全為 0 而停擺,企業留 30 goods 與 40 元', () => {
+    const p = params({ productivity: 5 })
+    let sim = initialSim(model, p)
+    let stalledAt: number | null = null
+    for (let c = 1; c <= 6 && stalledAt === null; c++) {
+      // 第 c 週期:「勞動與土地」於 c × 3 秒抵達,其餘三筆依序錯開 0.75 秒
+      sim = advance(model, sim, c * 3000 - 250 - sim.timeMs, p)
+      const before = sim.loggedCount
+      sim = advance(model, sim, 3000, p)
+      const trades = sim.log.filter((e) => e.id >= before && e.kind === 'transaction')
+      if (trades.length === 0) stalledAt = c
+    }
+    expect(stalledAt).toBe(3)
+    expect(sim.holdings).toEqual({
+      家戶: { factor: 0, goods: 0, currency: 0 },
+      企業: { factor: 0, goods: 30, currency: 40 },
+      商品與服務市場: { factor: 0, goods: 0, currency: 400 },
+      生產要素市場: { factor: 0, goods: 0, currency: 400 },
+    })
+    expect(pendingQuantities(model, sim, p)).toEqual([0, 0, 0, 0])
   })
 })
 
