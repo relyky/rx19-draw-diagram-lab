@@ -108,7 +108,7 @@ describe('CircularFlowView', () => {
     expect(screen.getByRole('status')).toHaveTextContent('運行中')
   })
 
-  it('模擬參數卡片位於側欄第一塊,預設 P = 1、U = 1、L = 10', () => {
+  it('模擬參數卡片位於側欄第一塊,預設 P = 1、U = 1、L = 10、N = 1', () => {
     render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
     expect(headings.slice(-3)).toEqual(['模擬參數', '經濟單位', '模型檢查'])
@@ -119,12 +119,16 @@ describe('CircularFlowView', () => {
     expect(paramInput(/生產力 P/)).toHaveAttribute('max', '5')
     expect(paramInput(/上限 L/)).toHaveAttribute('min', '1')
     expect(paramInput(/上限 L/)).toHaveAttribute('max', '20')
+    expect(paramInput(/物價 N/)).toHaveValue(1)
+    expect(paramInput(/物價 N/)).toHaveAttribute('min', '1')
+    expect(paramInput(/物價 N/)).toHaveAttribute('max', '5')
   })
 
   it.each([
     [/生產力 P/, '9', 1],
     [/生活耗用 U/, '0', 1],
     [/上限 L/, '0', 10],
+    [/物價 N/, '9', 1],
   ])('輸入範圍外的值不採用,離開欄位後回到目前的值(%s)', async (name, bad, kept) => {
     const user = userEvent.setup()
     render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
@@ -143,10 +147,13 @@ describe('CircularFlowView', () => {
     await user.type(paramInput(/生產力 P/), '3')
     await user.clear(paramInput(/上限 L/))
     await user.type(paramInput(/上限 L/), '6')
+    await user.clear(paramInput(/物價 N/))
+    await user.type(paramInput(/物價 N/), '4')
     expect(card('家戶')).toHaveTextContent('上限 L：6')
     await user.click(screen.getByRole('button', { name: '重設' }))
     expect(paramInput(/生產力 P/)).toHaveValue(3)
     expect(paramInput(/上限 L/)).toHaveValue(6)
+    expect(paramInput(/物價 N/)).toHaveValue(4)
     expect(screen.getByText('尚無交易')).toBeInTheDocument()
     expect(card('家戶')).toHaveTextContent('稟賦：factor 6 ｜ goods 0 ｜ currency 10')
     expect(
@@ -158,6 +165,7 @@ describe('CircularFlowView', () => {
     render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
     expect(paramInput(/生產力 P/)).toHaveValue(1)
     expect(paramInput(/上限 L/)).toHaveValue(10)
+    expect(paramInput(/物價 N/)).toHaveValue(1)
   })
   it('模型檢查未通過時顯示 ✗ 且動畫不啟動', () => {
     const broken = structuredClone(CIRCULAR_FLOW_MODEL)
@@ -208,6 +216,20 @@ describe('CircularFlowView', () => {
     step(300)
     expect(screen.getByText('尚無交易')).toBeInTheDocument()
     expect(queryDot('勞動與土地 實體流')).not.toBeInTheDocument()
+  })
+
+  it('物價 N > 1 時,goods 交易的實體流圓點標 goods 數、貨幣流圓點標金額', async () => {
+    const user = userEvent.setup()
+    const step = stubFrames()
+    render(<CircularFlowView model={CIRCULAR_FLOW_MODEL} />)
+    for (const name of [/生產力 P/, /生活耗用 U/, /物價 N/]) {
+      await user.clear(paramInput(name))
+      await user.type(paramInput(name), '5')
+    }
+    // 4 秒:「生產要素」已結算,企業產出 50 goods,「產出商品」預計 50 goods 對 10 元
+    step(4000)
+    expect(dot('產出商品 實體流')).toHaveTextContent('50')
+    expect(dot('產出商品 貨幣流')).toHaveTextContent('10')
   })
 
   describe('循環停擺', () => {

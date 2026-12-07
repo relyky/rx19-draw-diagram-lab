@@ -114,6 +114,7 @@ const PARAM_FIELDS: { key: SimParamKey; hint: string }[] = [
   { key: 'productivity', hint: TRANSFORMATION_FORMULAS.produce },
   { key: 'upkeep', hint: TRANSFORMATION_FORMULAS.consume },
   { key: 'laborCap', hint: '家戶 factor 上限' },
+  { key: 'goodsPerCurrency', hint: '1 元買 N goods' },
 ]
 
 function parseParam(key: SimParamKey, text: string): number | null {
@@ -408,10 +409,10 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                 投資、政府支出、出口（把錢補回迴圈）
               </text>
 
-              {/* 數量大於 0 的交易才有圓點,旁標本筆數量;位置由動畫迴圈設定 */}
+              {/* 數量大於 0 的交易才有圓點,實體流標實體數量、貨幣流標金額;位置由動畫迴圈設定 */}
               <g>
                 {model.transactions.map((tx, i) =>
-                  quantities[i] > 0 ? (
+                  quantities[i].real > 0 ? (
                     <g key={tx.name}>
                       {DOT_STYLES.map(({ kind, r, flowName }) => (
                         <g
@@ -425,7 +426,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                         >
                           <circle r={r} className={`cf-dot-${kind}`} />
                           <text x="8" y="-6" className={`cf-dot-qty cf-dot-qty-${kind}`}>
-                            {quantities[i]}
+                            {quantities[i][kind]}
                           </text>
                         </g>
                       ))}

@@ -12,7 +12,7 @@ export type Direction = -1 | 0 | 1
 
 /**
  * 交易中一端的 flow:只記各量的方向,不記數量;
- * 數量在結算當下計算,增減 = 方向 × 數量(單價一律 1,貨幣金額 = 數量)。
+ * 數量在結算當下計算:實體量增減 = 方向 × 實體數量,貨幣增減 = 方向 × 金額。
  */
 export interface Flow {
   factor_dir: Direction
@@ -27,12 +27,21 @@ export interface Delta {
   currency_delta: number
 }
 
+/**
+ * 一筆交易在結算當下的數量,兩端共用:real 為搬運的實體量,money 為支付的金額。
+ * factor 交易 1 元 1 個(real = money);goods 交易 1 元 N 個(real = money × N)。
+ */
+export interface TradeQuantity {
+  real: number
+  money: number
+}
+
 /** flow 以數量 quantity 結算時的增減。 */
-export function flowDelta(flow: Flow, quantity: number): Delta {
+export function flowDelta(flow: Flow, quantity: TradeQuantity): Delta {
   return {
-    factor_delta: flow.factor_dir * quantity,
-    goods_delta: flow.goods_dir * quantity,
-    currency_delta: flow.currency_dir * quantity,
+    factor_delta: flow.factor_dir * quantity.real,
+    goods_delta: flow.goods_dir * quantity.real,
+    currency_delta: flow.currency_dir * quantity.money,
   }
 }
 
@@ -98,23 +107,30 @@ export const STAGGER_MS = 750
 export const MAX_LOG = 8
 /**
  * 模擬參數:不屬於模擬狀態,重設時保留,改變後下一次用到的計算即採用。
- * productivity 生產力 P、upkeep 生活耗用 U、laborCap 上限 L。
+ * productivity 生產力 P、upkeep 生活耗用 U、laborCap 上限 L、goodsPerCurrency 物價 N(1 元買 N 個 goods)。
  */
 export interface SimParams {
   productivity: number
   upkeep: number
   laborCap: number
+  goodsPerCurrency: number
 }
 
 export type SimParamKey = keyof SimParams
 
-export const DEFAULT_PARAMS: SimParams = { productivity: 1, upkeep: 1, laborCap: 10 }
+export const DEFAULT_PARAMS: SimParams = {
+  productivity: 1,
+  upkeep: 1,
+  laborCap: 10,
+  goodsPerCurrency: 1,
+}
 
 /** 各模擬參數的名稱、符號與整數範圍。 */
 export const PARAM_SPECS: Record<SimParamKey, { name: string; symbol: string; min: number; max: number }> = {
   productivity: { name: '生產力', symbol: 'P', min: 1, max: 5 },
   upkeep: { name: '生活耗用', symbol: 'U', min: 1, max: 5 },
   laborCap: { name: '上限', symbol: 'L', min: 1, max: 20 },
+  goodsPerCurrency: { name: '物價', symbol: 'N', min: 1, max: 5 },
 }
 
 /** 模擬參數須為範圍內的整數。 */
@@ -396,31 +412,68 @@ function householdPurchaseDemand(holdings: HoldingsByUnit, params: SimParams): n
   return (params.laborCap - h.factor) * params.upkeep - h.goods
 }
 
-/**
- * 商品與服務市場本期向企業採購的需求:只買下游接得住的量,不囤貨——
- * 家戶買得起且需要的 goods(購買需求與家戶現金取小),扣掉市場手上已有的存貨。
- */
-function goodsMarketPurchaseDemand(holdings: HoldingsByUnit, params: SimParams): number {
-  const downstream = Math.min(householdPurchaseDemand(holdings, params), holdings[HOUSEHOLD].currency)
-  return Math.max(0, downstream - holdings[GOODS_MARKET].goods)
+/** 家戶本期要買的組數(1 組 = 1 元 = N 個 goods):購買需求無條件進位成組,受家戶現金限制。 */
+function householdPurchaseLots(holdings: HoldingsByUnit, params: SimParams): number {
+  const demand = Math.max(0, householdPurchaseDemand(holdings, params))
+  return Math.min(Math.ceil(demand / params.goodsPerCurrency), holdings[HOUSEHOLD].currency)
 }
 
-/** 各交易的數量公式:賣方存量、下游需求、買方現金三者取小(單價 1)。 */
+/**
+ * 商品與服務市場本期向企業採購的組數:只買下游接得住的量,不囤貨——
+ * 家戶要買的 goods(組數 × N)扣掉市場手上已有的存貨,缺額無條件進位成組。
+ */
+function goodsMarketPurchaseLots(holdings: HoldingsByUnit, params: SimParams): number {
+  const n = params.goodsPerCurrency
+  const shortfall = householdPurchaseLots(holdings, params) * n - holdings[GOODS_MARKET].goods
+  return Math.max(0, Math.ceil(shortfall / n))
+}
+
+/** factor 交易:1 元 1 個。 */
+const factorTrade = (n: number): TradeQuantity => ({ real: n, money: n })
+
+/** goods 交易:以組成交,1 組 = 1 元 = N 個 goods。 */
+const goodsTrade = (lots: number, params: SimParams): TradeQuantity => ({
+  real: lots * params.goodsPerCurrency,
+  money: lots,
+})
+
+/**
+ * 各交易的數量公式:賣方存量、下游需求、買方現金三者取小。
+ * goods 交易以組計:賣方存量向下取整成組,需求向上取整成組。
+ */
 const QUANTITY_RULES: Record<
   string,
-  (holdings: HoldingsByUnit, params: SimParams, history: SalesHistory) => number
+  (holdings: HoldingsByUnit, params: SimParams, history: SalesHistory) => TradeQuantity
 > = {
   [LABOR_TRANSACTION]: (h, p, { lastSales }) =>
-    Math.min(h[HOUSEHOLD].factor, firmHiringDemand(h, p, lastSales), h[FACTOR_MARKET].currency),
-  [FACTOR_TRANSACTION]: (h) => Math.min(h[FACTOR_MARKET].factor, h[FIRM].currency),
+    factorTrade(
+      Math.min(h[HOUSEHOLD].factor, firmHiringDemand(h, p, lastSales), h[FACTOR_MARKET].currency),
+    ),
+  [FACTOR_TRANSACTION]: (h) => factorTrade(Math.min(h[FACTOR_MARKET].factor, h[FIRM].currency)),
   [SALES_TRANSACTION]: (h, p) =>
-    Math.min(h[FIRM].goods, goodsMarketPurchaseDemand(h, p), h[GOODS_MARKET].currency),
+    goodsTrade(
+      Math.min(
+        Math.floor(h[FIRM].goods / p.goodsPerCurrency),
+        goodsMarketPurchaseLots(h, p),
+        h[GOODS_MARKET].currency,
+      ),
+      p,
+    ),
   [PURCHASE_TRANSACTION]: (h, p) =>
-    Math.min(h[GOODS_MARKET].goods, householdPurchaseDemand(h, p), h[HOUSEHOLD].currency),
+    goodsTrade(
+      Math.min(
+        Math.floor(h[GOODS_MARKET].goods / p.goodsPerCurrency),
+        householdPurchaseLots(h, p),
+        h[HOUSEHOLD].currency,
+      ),
+      p,
+    ),
 }
 
+const NO_TRADE: TradeQuantity = { real: 0, money: 0 }
+
 /**
- * 交易在結算當下的數量(兩端共用,單價 1),不小於 0:
+ * 交易在結算當下的數量(兩端共用),不小於 0:
  * 依當下持有量(已含同次推進中先前的結算)與模擬參數計算。
  */
 function transactionQuantity(
@@ -428,9 +481,10 @@ function transactionQuantity(
   holdings: HoldingsByUnit,
   params: SimParams,
   history: SalesHistory,
-): number {
+): TradeQuantity {
   const rule = QUANTITY_RULES[transaction.name]
-  return rule ? Math.max(0, rule(holdings, params, history)) : 0
+  const q = rule ? rule(holdings, params, history) : NO_TRADE
+  return q.real > 0 && q.money > 0 ? q : NO_TRADE
 }
 
 /**
@@ -441,7 +495,7 @@ export function pendingQuantities(
   model: CircularFlowModel,
   sim: SimState,
   params: SimParams,
-): number[] {
+): TradeQuantity[] {
   return model.transactions.map((t) => transactionQuantity(t, sim.holdings, params, sim))
 }
 
@@ -515,11 +569,12 @@ export function advance(
   for (const { tx } of events) {
     const transaction = model.transactions[tx]
     const quantity = transactionQuantity(transaction, holdings, params, { lastSales })
-    if (transaction.name === SALES_TRANSACTION) lastSales = quantity
+    const traded = quantity.real > 0
+    if (transaction.name === SALES_TRANSACTION) lastSales = quantity.real
     // 循環停擺:週期由「勞動與土地」開始,「買回商品」結算時若整個週期都沒成交即停擺
     if (transaction.name === LABOR_TRANSACTION) cycleQuantity = 0
-    cycleQuantity += quantity
-    if (quantity > 0) stalled = false
+    cycleQuantity += quantity.real
+    if (traded) stalled = false
     else if (transaction.name === PURCHASE_TRANSACTION && cycleQuantity === 0) {
       stalled = true
       stallCount++
@@ -527,7 +582,7 @@ export function advance(
     const changes = transaction.pairs.map(([unit, flowKey]) =>
       apply(unit, flowDelta(unitOf.get(unit)!.flows[flowKey], quantity)),
     )
-    if (quantity > 0) {
+    if (traded) {
       newEntries.unshift({ id: loggedCount++, kind: 'transaction', name: transaction.name, changes })
     }
 

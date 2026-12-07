@@ -30,7 +30,7 @@ function run(
 describe('initialSim', () => {
   it('預設參數:家戶 factor = L = 10,兩個市場各 400 元,累計值為 0,無紀錄', () => {
     const sim = initialSim(model, DEFAULT_PARAMS)
-    expect(DEFAULT_PARAMS).toEqual({ productivity: 1, upkeep: 1, laborCap: 10 })
+    expect(DEFAULT_PARAMS).toEqual({ productivity: 1, upkeep: 1, laborCap: 10, goodsPerCurrency: 1 })
     expect(sim.timeMs).toBe(0)
     expect(sim.holdings).toEqual({
       家戶: { factor: 10, goods: 0, currency: 10 },
@@ -233,7 +233,7 @@ describe('advance:市場只買下游接得住的量,不囤貨', () => {
       商品與服務市場: { factor: 0, goods: 0, currency: 400 },
       生產要素市場: { factor: 0, goods: 0, currency: 400 },
     })
-    expect(pendingQuantities(model, sim, p)).toEqual([0, 0, 0, 0])
+    expect(pendingQuantities(model, sim, p).map((q) => q.real)).toEqual([0, 0, 0, 0])
   })
 })
 
@@ -330,12 +330,96 @@ describe('advance:企業以銷定產', () => {
   it('pendingQuantities 依上期銷量估算「勞動與土地」,與結算一致', () => {
     const p = params({ productivity: 5 })
     const labor = model.transactions.findIndex((t) => t.name === '勞動與土地')
-    expect(pendingQuantities(model, initialSim(model, p), p)[labor]).toBe(10)
+    expect(pendingQuantities(model, initialSim(model, p), p)[labor].real).toBe(10)
     const sim = advance(model, initialSim(model, p), 5750, p)
     expect(sim.lastSales).toBe(10)
-    expect(pendingQuantities(model, sim, p)[labor]).toBe(0)
+    expect(pendingQuantities(model, sim, p)[labor].real).toBe(0)
     const settled = advance(model, sim, 250, p)
     expect(settled.holdings['生產要素市場'].factor).toBe(sim.holdings['生產要素市場'].factor)
+  })
+})
+
+describe('advance:物價 N(1 元買 N 個 goods)', () => {
+  it('P = U = N = 5、L = 10:每期僱 10、賣 50 goods 收 10 元,循環穩定且守恆', () => {
+    const p = params({ productivity: 5, upkeep: 5, goodsPerCurrency: 5 })
+    const sim = run(30000, () => p, undefined, (s) => {
+      expect(checkConservation(s).ok).toBe(true)
+      expect(s.stalled).toBe(false)
+    })
+    // 30 秒:第 10 次「勞動與土地」剛結算,與第一期同一刻的狀態相同
+    expect(sim.holdings).toEqual({
+      家戶: { factor: 0, goods: 0, currency: 20 },
+      企業: { factor: 0, goods: 0, currency: 30 },
+      商品與服務市場: { factor: 0, goods: 0, currency: 400 },
+      生產要素市場: { factor: 10, goods: 0, currency: 390 },
+    })
+    expect(sim.lastSales).toBe(50)
+    expect(sim.idleDepleted).toBe(0)
+  })
+
+  it('goods 交易的實體流與貨幣流數量不同:「產出商品」50 goods 對 10 元', () => {
+    const p = params({ productivity: 5, upkeep: 5, goodsPerCurrency: 5 })
+    const sim = advance(model, initialSim(model, p), 4500, p)
+    expect(sim.log[0]).toMatchObject({
+      name: '產出商品',
+      changes: [
+        { unit: '企業', goods_delta: -50, currency_delta: 10 },
+        { unit: '商品與服務市場', goods_delta: 50, currency_delta: -10 },
+      ],
+    })
+  })
+
+  it('需求不是 N 的倍數時無條件進位:多買的 goods 留在家戶,下期需求扣掉', () => {
+    // P = 2、U = 1、N = 3、L = 10:企業產出 20;家戶需求 10 個 → 4 組 = 12 個 4 元
+    const p = params({ productivity: 2, goodsPerCurrency: 3 })
+    let sim = advance(model, initialSim(model, p), 5250, p)
+    expect(sim.log[1]).toMatchObject({
+      name: '買回商品',
+      changes: [
+        { unit: '商品與服務市場', goods_delta: -12, currency_delta: 4 },
+        { unit: '家戶', goods_delta: 12, currency_delta: -4 },
+      ],
+    })
+    // 恢復到 L = 10,多出的 2 個留在家戶;市場不囤貨
+    expect(sim.holdings['家戶']).toEqual({ factor: 10, goods: 2, currency: 16 })
+    expect(sim.holdings['商品與服務市場'].goods).toBe(0)
+    // 下期需求 10 − 2 = 8 → 3 組 = 9 個
+    sim = advance(model, sim, 3000, p)
+    expect(sim.log[1]).toMatchObject({
+      name: '買回商品',
+      changes: [{ goods_delta: -9, currency_delta: 3 }, { goods_delta: 9, currency_delta: -3 }],
+    })
+    // 本期只僱 2 人(家戶賣 2 個 factor 得 2 元),消費恢復到 10 後剩 1 個
+    expect(sim.holdings['家戶']).toEqual({ factor: 10, goods: 1, currency: 15 })
+  })
+
+  it('企業 goods 不足一組(N 個)時,「產出商品」無法成交', () => {
+    // P = 1、N = 5、L = 3:企業只產出 3 個 goods,不足 5 個
+    const p = params({ goodsPerCurrency: 5, laborCap: 3 })
+    const sim = advance(model, initialSim(model, p), 5250, p)
+    expect(sim.holdings['企業'].goods).toBe(3)
+    expect(sim.log.some((e) => e.name === '產出商品')).toBe(false)
+  })
+
+  it('中途改 N 從下一筆 goods 交易起生效,守恆仍通過', () => {
+    const p1 = params({ productivity: 5, upkeep: 5 })
+    const p5 = params({ productivity: 5, upkeep: 5, goodsPerCurrency: 5 })
+    // 「生產要素」(3.75 秒)之後、「產出商品」(4.5 秒)之前改 N
+    const sim = run(4500, (t) => (t < 4000 ? p1 : p5))
+    expect(sim.log[0]).toMatchObject({
+      name: '產出商品',
+      changes: [{ goods_delta: -50, currency_delta: 10 }, { goods_delta: 50, currency_delta: -10 }],
+    })
+    expect(checkConservation(sim).ok).toBe(true)
+  })
+
+  it('pendingQuantities 的實體數量與金額與實際結算一致', () => {
+    const p = params({ productivity: 5, upkeep: 5, goodsPerCurrency: 5 })
+    const sales = model.transactions.findIndex((t) => t.name === '產出商品')
+    const before = advance(model, initialSim(model, p), 4250, p)
+    expect(pendingQuantities(model, before, p)[sales]).toEqual({ real: 50, money: 10 })
+    const after = advance(model, before, 250, p)
+    expect(after.holdings['企業']).toMatchObject({ goods: 0, currency: 30 })
   })
 })
 
@@ -367,9 +451,10 @@ describe('不變量', () => {
     productivity: 1 + (Math.floor(t / 7000) % 5),
     upkeep: 1 + (Math.floor(t / 5000) % 5),
     laborCap: 10,
+    goodsPerCurrency: 1 + (Math.floor(t / 11000) % 5),
   })
 
-  it('P、U 中途改變時:所有經濟單位永不為負,家戶 factor 不超過 L,Σ currency 恆為 840,守恆三式通過', () => {
+  it('P、U、N 中途改變時:所有經濟單位永不為負,家戶 factor 不超過 L,Σ currency 恆為 840,守恆三式通過', () => {
     run(90000, varying, undefined, (sim) => {
       for (const h of Object.values(sim.holdings)) {
         expect(Math.min(h.factor, h.goods, h.currency)).toBeGreaterThanOrEqual(0)
