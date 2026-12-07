@@ -388,6 +388,18 @@ function transactionQuantity(
 }
 
 /**
+ * 各筆交易若在此刻結算的數量(依目前持有量與模擬參數),供圓點標示本筆數量;
+ * 實際數量仍於抵達結算當下計算。
+ */
+export function pendingQuantities(
+  model: CircularFlowModel,
+  sim: SimState,
+  params: SimParams,
+): number[] {
+  return model.transactions.map((t) => transactionQuantity(t, sim.holdings, params))
+}
+
+/**
  * 轉化在結算當下的投入量與產出量:
  * 生產投入企業全部 factor,產出 P 倍 goods;
  * 消費每 U 個 goods 恢復 1 factor,最多恢復到 L,不足 U 個不消費。
@@ -412,7 +424,7 @@ function transformationAmounts(
 /**
  * 推進模擬時間 dtMs;期間抵達的交易依抵達時間先後結算,數量於結算當下計算;
  * 「勞動與土地」結算後家戶剩下的 factor 閒置耗盡;有指定轉化的交易結算後同一時刻依 params 結算轉化。
- * 0 量的轉化與閒置耗盡不記錄。
+ * 只記錄數量大於 0 的事件:0 量的交易、轉化與閒置耗盡都不記錄。
  */
 export function advance(
   model: CircularFlowModel,
@@ -456,7 +468,9 @@ export function advance(
     const changes = transaction.pairs.map(([unit, flowKey]) =>
       apply(unit, flowDelta(unitOf.get(unit)!.flows[flowKey], quantity)),
     )
-    newEntries.unshift({ id: loggedCount++, kind: 'transaction', name: transaction.name, changes })
+    if (quantity > 0) {
+      newEntries.unshift({ id: loggedCount++, kind: 'transaction', name: transaction.name, changes })
+    }
 
     if (transaction.idleAfter) {
       const unit = transaction.idleAfter

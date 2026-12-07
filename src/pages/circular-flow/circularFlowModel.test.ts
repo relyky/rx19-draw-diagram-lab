@@ -124,6 +124,16 @@ describe('advance:閒置耗盡', () => {
     expect(checkConservation(sim)).toMatchObject({ factorOk: true, ok: true })
   })
 
+  it('企業沒有現金時「勞動與土地」數量為 0,不記交易;家戶 factor 全數閒置耗盡照記', () => {
+    const brokeFirm = structuredClone(model)
+    brokeFirm.units.find((u) => u.name === '企業')!.currency = 0
+    const sim = advance(brokeFirm, initialSim(brokeFirm, DEFAULT_PARAMS), 3000, DEFAULT_PARAMS)
+    expect(sim.log.map((e) => e.name)).toEqual(['閒置耗盡'])
+    expect(sim.log[0].changes).toEqual([
+      { unit: '家戶', factor_delta: -10, goods_delta: 0, currency_delta: 0 },
+    ])
+  })
+
   it('沒有剩餘 factor 時不記閒置耗盡', () => {
     const sim = advance(model, initialSim(model, DEFAULT_PARAMS), 3000, DEFAULT_PARAMS)
     expect(sim.idleDepleted).toBe(0)

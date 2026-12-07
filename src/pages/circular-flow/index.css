@@ -149,6 +149,19 @@
   stroke: #611911;
   stroke-width: 1.5;
 }
+.cf-dot-qty {
+  font-size: 11px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3;
+}
+.cf-dot-qty-real {
+  fill: #6e630b;
+}
+.cf-dot-qty-money {
+  fill: #611911;
+}
 
 .cf-diagram-unit {
   cursor: pointer;
