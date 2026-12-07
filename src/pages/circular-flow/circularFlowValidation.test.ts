@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CIRCULAR_FLOW_MODEL, DEFAULT_RATIOS } from './circularFlowModel'
-import type { CircularFlowModel, TransformationRatios } from './circularFlowModel'
+import { CIRCULAR_FLOW_MODEL, DEFAULT_PARAMS } from './circularFlowModel'
+import type { CircularFlowModel, SimParams } from './circularFlowModel'
 import { validateModel } from './circularFlowValidation'
 
 const DIAGRAM_PATHS = [
@@ -18,21 +18,21 @@ const cloneModel = (): CircularFlowModel => structuredClone(CIRCULAR_FLOW_MODEL)
 const failed = (
   model: CircularFlowModel,
   paths = DIAGRAM_PATHS,
-  ratios: TransformationRatios = DEFAULT_RATIOS,
+  params: SimParams = DEFAULT_PARAMS,
 ) =>
-  validateModel(model, paths, ratios)
+  validateModel(model, paths, params)
     .filter((r) => !r.ok)
     .map((r) => r.label)
 
 describe('validateModel', () => {
   it('正式模型全部通過', () => {
-    const results = validateModel(CIRCULAR_FLOW_MODEL, DIAGRAM_PATHS, DEFAULT_RATIOS)
+    const results = validateModel(CIRCULAR_FLOW_MODEL, DIAGRAM_PATHS, DEFAULT_PARAMS)
     expect(results.length).toBeGreaterThan(0)
     expect(results.filter((r) => !r.ok)).toEqual([])
   })
 
-  it('逐項列出每個經濟單位、每筆交易、轉化與比率的檢查', () => {
-    const labels = validateModel(CIRCULAR_FLOW_MODEL, DIAGRAM_PATHS, DEFAULT_RATIOS).map(
+  it('逐項列出每個經濟單位、每筆交易、轉化與模擬參數的檢查', () => {
+    const labels = validateModel(CIRCULAR_FLOW_MODEL, DIAGRAM_PATHS, DEFAULT_PARAMS).map(
       (r) => r.label,
     )
     expect(labels).toContain(
@@ -46,9 +46,12 @@ describe('validateModel', () => {
     expect(labels).toContain('生產要素：後續轉化鍵存在')
     expect(labels).toContain('買回商品：後續轉化鍵存在')
     expect(labels).not.toContain('勞動與土地：後續轉化鍵存在')
-    expect(labels).toContain('生產：只屬於企業，factor 投入 −1、goods 產出 +n')
-    expect(labels).toContain('消費：只屬於家戶，goods 投入 −1、factor 產出 +n')
-    expect(labels).toContain('轉化比率為 1–5 的整數')
+    expect(labels).toContain('生產：只屬於企業，factor → goods')
+    expect(labels).toContain('消費：只屬於家戶，goods → factor')
+    expect(labels).toContain('經濟單位稟賦皆非負')
+    expect(labels).toContain('生產力 P 為 1–5 的整數')
+    expect(labels).toContain('生活耗用 U 為 1–5 的整數')
+    expect(labels).toContain('上限 L 為 1–20 的整數')
     expect(labels).toContain('8 條路徑各自恰好對應一筆交易')
     expect(labels).toContain('路徑皆存在於圖面')
   })
@@ -59,7 +62,7 @@ describe('validateModel', () => {
     expect(failed(model)).toEqual([
       '企業：欄位 name / role / factor / goods / currency / flows / transformations 齊全',
       '生產要素：後續轉化鍵存在',
-      '生產：只屬於企業，factor 投入 −1、goods 產出 +n',
+      '生產：只屬於企業，factor → goods',
     ])
   })
 
@@ -109,32 +112,50 @@ describe('validateModel', () => {
 
   it('生產放在家戶時不通過', () => {
     const model = cloneModel()
-    model.units[0].transformations.produce = { factor_delta: -1, goods_delta: 1 }
-    expect(failed(model)).toEqual(['生產：只屬於企業，factor 投入 −1、goods 產出 +n'])
+    model.units[0].transformations.produce = { factor_dir: -1, goods_dir: 1 }
+    expect(failed(model)).toEqual(['生產：只屬於企業，factor → goods'])
   })
 
   it('生產方向相反時不通過', () => {
     const model = cloneModel()
-    model.units[1].transformations.produce = { factor_delta: 1, goods_delta: -1 }
-    expect(failed(model)).toEqual(['生產：只屬於企業，factor 投入 −1、goods 產出 +n'])
+    model.units[1].transformations.produce = { factor_dir: 1, goods_dir: -1 }
+    expect(failed(model)).toEqual(['生產：只屬於企業，factor → goods'])
   })
 
   it('消費放在市場時不通過', () => {
     const model = cloneModel()
-    model.units[2].transformations.consume = { factor_delta: 1, goods_delta: -1 }
-    expect(failed(model)).toEqual(['消費：只屬於家戶，goods 投入 −1、factor 產出 +n'])
+    model.units[2].transformations.consume = { factor_dir: 1, goods_dir: -1 }
+    expect(failed(model)).toEqual(['消費：只屬於家戶，goods → factor'])
   })
 
-  it('消費投入不是 −1 時不通過', () => {
+  it('經濟單位稟賦為負時不通過', () => {
     const model = cloneModel()
-    model.units[0].transformations.consume = { factor_delta: 1, goods_delta: -2 }
-    expect(failed(model)).toEqual(['消費：只屬於家戶，goods 投入 −1、factor 產出 +n'])
+    model.units[2].currency = -1
+    expect(failed(model)).toEqual(['經濟單位稟賦皆非負'])
   })
 
-  it.each([0, 6, 1.5, Number.NaN])('轉化比率為 %s 時不通過', (bad) => {
-    expect(failed(CIRCULAR_FLOW_MODEL, DIAGRAM_PATHS, { produce: 2, consume: bad })).toEqual([
-      '轉化比率為 1–5 的整數',
-    ])
+  it.each([0, 6, 1.5, Number.NaN])('生產力 P 為 %s 時不通過', (bad) => {
+    expect(
+      failed(CIRCULAR_FLOW_MODEL, DIAGRAM_PATHS, { ...DEFAULT_PARAMS, productivity: bad }),
+    ).toEqual(['生產力 P 為 1–5 的整數'])
+  })
+
+  it.each([0, 6, 1.5])('生活耗用 U 為 %s 時不通過', (bad) => {
+    expect(failed(CIRCULAR_FLOW_MODEL, DIAGRAM_PATHS, { ...DEFAULT_PARAMS, upkeep: bad })).toEqual(
+      ['生活耗用 U 為 1–5 的整數'],
+    )
+  })
+
+  it.each([0, 21, 2.5])('上限 L 為 %s 時不通過', (bad) => {
+    expect(
+      failed(CIRCULAR_FLOW_MODEL, DIAGRAM_PATHS, { ...DEFAULT_PARAMS, laborCap: bad }),
+    ).toEqual(['上限 L 為 1–20 的整數'])
+  })
+
+  it('上限 L 為 20 時通過', () => {
+    expect(failed(CIRCULAR_FLOW_MODEL, DIAGRAM_PATHS, { ...DEFAULT_PARAMS, laborCap: 20 })).toEqual(
+      [],
+    )
   })
 
   it('同一路徑被兩筆交易共用時不通過', () => {

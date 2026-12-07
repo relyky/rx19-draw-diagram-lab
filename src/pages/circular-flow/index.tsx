@@ -3,22 +3,23 @@ import type { KeyboardEvent } from 'react'
 import {
   CIRCULAR_FLOW_MODEL,
   DEFAULT_PARAMS,
-  MAX_RATIO,
-  MIN_RATIO,
+  HOUSEHOLD,
+  PARAM_SPECS,
   TRANSFORMATION_NAMES,
   advance,
   checkConservation,
-  isValidRatio,
+  isValidParam,
   dotProgress,
   initialSim,
 } from './circularFlowModel'
 import type {
   CircularFlowModel,
   FlowKind,
+  Flow,
   Holdings,
   LogEntry,
+  SimParamKey,
   SimParams,
-  Transformation,
   TransformationKey,
   UnitName,
 } from './circularFlowModel'
@@ -80,46 +81,64 @@ function formatLogEntry(entry: LogEntry): string {
   return `[${entry.name}] ${parts.join('；')}`
 }
 
-/** 例:「factor -1 → goods +n」。 */
-function formatTransformation(t: Transformation): string {
-  const [input, output] =
-    t.factor_delta < 0 ? (['factor', 'goods'] as const) : (['goods', 'factor'] as const)
-  return `${input} ${signed(t[`${input}_delta`])} → ${output} +n`
+/** 例:「付出 factor，收到 currency」。 */
+function formatFlow(f: Flow): string {
+  const kinds = [
+    ['factor', f.factor_dir],
+    ['goods', f.goods_dir],
+    ['currency', f.currency_dir],
+  ] as const
+  const list = (dir: number) =>
+    kinds
+      .filter(([, d]) => d === dir)
+      .map(([k]) => k)
+      .join('、')
+  return `付出 ${list(-1)}，收到 ${list(1)}`
 }
 
-const RATIO_FIELDS: { key: TransformationKey; label: string }[] = [
-  { key: 'produce', label: '生產（1 factor → n goods）' },
-  { key: 'consume', label: '消費（1 goods → n factor）' },
+/** 例:「1 factor → P goods」「U goods → 1 factor」。 */
+const TRANSFORMATION_FORMULAS: Record<TransformationKey, string> = {
+  produce: '1 factor → P goods',
+  consume: 'U goods → 1 factor',
+}
+
+const PARAM_FIELDS: { key: SimParamKey; hint: string }[] = [
+  { key: 'productivity', hint: '1 factor → P goods' },
+  { key: 'upkeep', hint: 'U goods → 1 factor' },
+  { key: 'laborCap', hint: '家戶 factor 上限' },
 ]
 
-function parseRatio(text: string): number | null {
+function parseParam(key: SimParamKey, text: string): number | null {
   const n = Number(text)
-  return text.trim() !== '' && isValidRatio(n) ? n : null
+  return text.trim() !== '' && isValidParam(key, n) ? n : null
 }
 
-/** 轉化比率輸入:只採用 1–5 的整數,離開欄位時回到目前比率。 */
-function RatioInput({
+/** 模擬參數輸入:只採用範圍內的整數,離開欄位時回到目前的值。 */
+function ParamInput({
+  paramKey,
   label,
   value,
   onChange,
 }: {
+  paramKey: SimParamKey
   label: string
   value: number
   onChange: (n: number) => void
 }) {
   const [draft, setDraft] = useState(String(value))
+  const { min, max } = PARAM_SPECS[paramKey]
   return (
-    <label className="cf-ratio">
+    <label className="cf-param">
       <span>{label}</span>
       <input
         type="number"
-        min={MIN_RATIO}
-        max={MAX_RATIO}
+        min={min}
+        max={max}
         step={1}
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value)
-          const n = parseRatio(e.target.value)
+          const n = parseParam(paramKey, e.target.value)
           if (n !== null) onChange(n)
         }}
         onBlur={() => setDraft(String(value))}
@@ -139,15 +158,11 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
   // 模擬參數不屬於模擬狀態:重設時保留,改變後下一次用到的計算即採用。
   const [params, setParams] = useState<SimParams>(DEFAULT_PARAMS)
   const paramsRef = useRef(params)
-  const { ratios } = params
-  const checks = useMemo(
-    () => validateModel(model, DIAGRAM_PATH_IDS, ratios),
-    [model, ratios],
-  )
+  const checks = useMemo(() => validateModel(model, DIAGRAM_PATH_IDS, params), [model, params])
   const valid = checks.every((c) => c.ok)
 
   // 模擬狀態每幀推進於 ref;只有交易抵達時才寫回 React state 觸發重繪。
-  const [sim, setSim] = useState(() => initialSim(model))
+  const [sim, setSim] = useState(() => initialSim(model, DEFAULT_PARAMS))
   const simRef = useRef(sim)
   const [paused, setPaused] = useState(false)
   const pausedRef = useRef(false)
@@ -215,20 +230,20 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
   }
 
   const reset = () => {
-    const fresh = initialSim(model)
+    const fresh = initialSim(model, paramsRef.current)
     simRef.current = fresh
     setSim(fresh)
   }
 
-  const setRatio = (key: TransformationKey, n: number) => {
-    const next = { ...paramsRef.current, ratios: { ...paramsRef.current.ratios, [key]: n } }
+  const setParam = (key: SimParamKey, n: number) => {
+    const next = { ...paramsRef.current, [key]: n }
     paramsRef.current = next
     setParams(next)
   }
 
   const toggleSelect = (name: UnitName) => setSelected((cur) => (cur === name ? null : name))
 
-  const conservation = checkConservation(model, sim)
+  const conservation = checkConservation(sim)
   const { base, current } = conservation
   const { produce, consume } = sim.transformed
 
@@ -397,8 +412,8 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
 
             <p className={`cf-note ${conservation.ok ? 'ok' : 'bad'}`}>
               守恆檢查：Σ currency {current.currency}（基準 {base.currency}）｜ factor：Σ{' '}
-              {current.factor} − 稟賦 {base.factor} = 消費產出 {consume.output} − 生產投入{' '}
-              {produce.input} ｜ goods：Σ {current.goods} − 稟賦 {base.goods} = 生產產出{' '}
+              {current.factor} − 稟賦 {base.factor} = 消費恢復 {consume.output} − 生產投入{' '}
+              {produce.input} − 閒置耗盡 {sim.idleDepleted} ｜ goods：Σ {current.goods} − 稟賦 {base.goods} = 生產產出{' '}
               {produce.output} − 消費投入 {consume.input} ｜ {conservation.ok ? '通過 ✓' : '不守恆 ✗'}
               <br />
               <span className="cf-note-ref">
@@ -421,17 +436,21 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
         </div>
 
         <aside className="cf-side">
-          <section className="cf-card" aria-labelledby="cf-ratio-heading">
-            <h2 id="cf-ratio-heading">轉化比率</h2>
-            <div className="cf-ratios">
-              {RATIO_FIELDS.map(({ key, label }) => (
-                <RatioInput
-                  key={key}
-                  label={label}
-                  value={ratios[key]}
-                  onChange={(n) => setRatio(key, n)}
-                />
-              ))}
+          <section className="cf-card" aria-labelledby="cf-params-heading">
+            <h2 id="cf-params-heading">模擬參數</h2>
+            <div className="cf-params">
+              {PARAM_FIELDS.map(({ key, hint }) => {
+                const { name, symbol, min, max } = PARAM_SPECS[key]
+                return (
+                  <ParamInput
+                    key={key}
+                    paramKey={key}
+                    label={`${name} ${symbol}（${hint}，${min}–${max}）`}
+                    value={params[key]}
+                    onChange={(n) => setParam(key, n)}
+                  />
+                )
+              })}
             </div>
           </section>
 
@@ -457,21 +476,19 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
                   <div className={`cf-live${isNegative(h) ? ' neg' : ''}`}>
                     目前：{formatHoldings(h)}
                   </div>
-                  <div className="cf-meta">稟賦：{formatHoldings(u)}</div>
+                  <div className="cf-meta">稟賦：{formatHoldings(sim.endowment[u.name])}</div>
+                  {u.name === HOUSEHOLD && <div className="cf-meta">上限 L：{params.laborCap}</div>}
                   <ul className="cf-flows">
                     {Object.entries(u.flows).map(([key, f]) => (
                       <li key={key}>
-                        <code>{key}</code>：factor_delta {signed(f.factor_dir)}，goods_delta{' '}
-                        {signed(f.goods_dir)}，currency_delta {signed(f.currency_dir)}
+                        <code>{key}</code>：{formatFlow(f)}
                       </li>
                     ))}
-                    {(Object.entries(u.transformations) as [TransformationKey, Transformation][]).map(
-                      ([key, t]) => (
-                        <li key={key} className="cf-transformation">
-                          <code>{key}</code>（{TRANSFORMATION_NAMES[key]}）：{formatTransformation(t)}
-                        </li>
-                      ),
-                    )}
+                    {(Object.keys(u.transformations) as TransformationKey[]).map((key) => (
+                      <li key={key} className="cf-transformation">
+                        <code>{key}</code>（{TRANSFORMATION_NAMES[key]}）：{TRANSFORMATION_FORMULAS[key]}
+                      </li>
+                    ))}
                   </ul>
                 </article>
               )

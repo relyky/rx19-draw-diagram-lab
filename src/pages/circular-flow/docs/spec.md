@@ -3,7 +3,7 @@
 > 狀態:已實作(commit `fb3fcc8`),來源 issue #4、#5、#6、#7 皆已關閉。
 > 詞彙見 [`../GLOSSARY.md`](../GLOSSARY.md)。視覺與行為參考稿為使用者提供的單檔網頁 `circular-flow-model.html`(不在 repo 內)。
 > §7「生產要素與商品分離」已實作(issue #8、#9、#10);§2–§5 中與 §7 衝突之處(`goods_count`、徽章、守恆檢查、模型檢查項目)以 §7 為準。需求來源 [`archive/circular-flow-srs.md`](archive/circular-flow-srs.md),關鍵決策見 [ADR 0001](adr/0001-consumption-restores-factor.md)。
-> §8「勞動上限與以銷定產」(規劃中)取代 §7 的轉化比率;§7.1–§7.3、§7.5–§7.8 與 §8 衝突之處以 §8 為準,關鍵決策見 [ADR 0002](adr/0002-labor-cap-and-produce-to-sales.md)。
+> §8「勞動上限與以銷定產」(實作中:家戶側規則與模擬參數、稟賦、守恆、模型檢查已實作(issue #13);以銷定產、循環停擺、圓點數量與 0 量紀錄待 #14–#16)取代 §7 的轉化比率;§7.1–§7.3、§7.5–§7.8 與 §8 衝突之處以 §8 為準,關鍵決策見 [ADR 0002](adr/0002-labor-cap-and-produce-to-sales.md)。
 > 最初參考文章:[經濟循環模型(painpoint.tw)](https://painpoint.tw/map/circular-flow-model)。
 
 ## 1. 頁面與路由(#4)
@@ -177,7 +177,7 @@
 - 不引入 RxJS(見 architecture-review.md E)。
 - 不支援投入 > 1 或小數比率。
 
-## 8. 勞動上限與以銷定產(規劃中)
+## 8. 勞動上限與以銷定產(實作中)
 
 比率設為 5 時,企業 goods 與家戶 factor 會線性堆積、消化不掉。本節改為「勞動是有上限的時間、企業以銷定產」,單價一律 1 元 1 個,利潤不分配。詞彙見 GLOSSARY,取捨見 ADR 0002。圖面、8 條路徑、交易順序、0.75 秒錯開與 3 秒週期都不變。
 

@@ -46,18 +46,19 @@ export interface Holdings {
 export type TransformationKey = 'produce' | 'consume'
 
 /**
- * 轉化的增減:投入為 −1;產出寫成 +1,代表「+n」,結算時乘上轉化比率 n。
+ * 轉化只記方向:投入為 −1、產出為 +1;實際量於結算時依模擬參數計算
+ * (生產 1 factor → P goods;消費 U goods → 1 factor)。
  * 不涉及貨幣,也不沿任何路徑移動。
  */
 export interface Transformation {
-  factor_delta: number
-  goods_delta: number
+  factor_dir: Direction
+  goods_dir: Direction
 }
 
-/** 每種轉化的產出量 n(投入固定 1),1–5 的整數。 */
-export type TransformationRatios = Record<TransformationKey, number>
-
-/** 經濟單位;factor / goods / currency 即稟賦。 */
+/**
+ * 經濟單位;factor / goods / currency 即稟賦。
+ * 家戶的 factor 稟賦於模擬開始(或重設)時改取當下的上限 L。
+ */
 export interface EconomicUnit extends Holdings {
   name: UnitName
   role: UnitRole
@@ -82,6 +83,8 @@ export interface Transaction {
   pairs: [UnitName, string][]
   /** 結算後同一時刻接著結算的轉化。 */
   then?: [UnitName, TransformationKey]
+  /** 結算後該經濟單位剩下的 factor 全數閒置耗盡。 */
+  idleAfter?: UnitName
 }
 
 export interface CircularFlowModel {
@@ -93,20 +96,36 @@ export interface CircularFlowModel {
 export const PERIOD_MS = 3000
 export const STAGGER_MS = 750
 export const MAX_LOG = 8
-export const MIN_RATIO = 1
-export const MAX_RATIO = 5
-export const DEFAULT_RATIOS: TransformationRatios = { produce: 1, consume: 1 }
-
-/** 模擬參數:不屬於模擬狀態,重設時保留,改變後下一次用到的計算即採用。 */
+/**
+ * 模擬參數:不屬於模擬狀態,重設時保留,改變後下一次用到的計算即採用。
+ * productivity 生產力 P、upkeep 生活耗用 U、laborCap 上限 L。
+ */
 export interface SimParams {
-  ratios: TransformationRatios
+  productivity: number
+  upkeep: number
+  laborCap: number
 }
 
-export const DEFAULT_PARAMS: SimParams = { ratios: DEFAULT_RATIOS }
+export type SimParamKey = keyof SimParams
 
-/** 轉化比率須為 MIN_RATIO–MAX_RATIO 的整數。 */
-export const isValidRatio = (n: number) =>
-  Number.isInteger(n) && n >= MIN_RATIO && n <= MAX_RATIO
+export const DEFAULT_PARAMS: SimParams = { productivity: 1, upkeep: 1, laborCap: 10 }
+
+/** 各模擬參數的名稱、符號與整數範圍。 */
+export const PARAM_SPECS: Record<SimParamKey, { name: string; symbol: string; min: number; max: number }> = {
+  productivity: { name: '生產力', symbol: 'P', min: 1, max: 5 },
+  upkeep: { name: '生活耗用', symbol: 'U', min: 1, max: 5 },
+  laborCap: { name: '上限', symbol: 'L', min: 1, max: 20 },
+}
+
+/** 模擬參數須為範圍內的整數。 */
+export const isValidParam = (key: SimParamKey, n: number) =>
+  Number.isInteger(n) && n >= PARAM_SPECS[key].min && n <= PARAM_SPECS[key].max
+
+/** 家戶:factor 稟賦與上限 L 所屬的經濟單位。 */
+export const HOUSEHOLD: UnitName = '家戶'
+export const FIRM: UnitName = '企業'
+export const GOODS_MARKET: UnitName = '商品與服務市場'
+export const FACTOR_MARKET: UnitName = '生產要素市場'
 
 export const TRANSFORMATION_NAMES: Record<TransformationKey, string> = {
   produce: '生產',
@@ -126,7 +145,7 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
         from_goods_market: { factor_dir: 0, goods_dir: 1, currency_dir: -1 },
       },
       transformations: {
-        consume: { factor_delta: 1, goods_delta: -1 },
+        consume: { factor_dir: 1, goods_dir: -1 },
       },
     },
     {
@@ -140,7 +159,7 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
         to_goods_market: { factor_dir: 0, goods_dir: -1, currency_dir: 1 },
       },
       transformations: {
-        produce: { factor_delta: -1, goods_delta: 1 },
+        produce: { factor_dir: -1, goods_dir: 1 },
       },
     },
     {
@@ -148,7 +167,7 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
       role: '市場',
       factor: 0,
       goods: 0,
-      currency: 0,
+      currency: 400,
       flows: {
         from_firm: { factor_dir: 0, goods_dir: 1, currency_dir: -1 },
         to_household: { factor_dir: 0, goods_dir: -1, currency_dir: 1 },
@@ -160,7 +179,7 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
       role: '市場',
       factor: 0,
       goods: 0,
-      currency: 0,
+      currency: 400,
       flows: {
         from_household: { factor_dir: 1, goods_dir: 0, currency_dir: -1 },
         to_firm: { factor_dir: -1, goods_dir: 0, currency_dir: 1 },
@@ -187,6 +206,7 @@ export const CIRCULAR_FLOW_MODEL: CircularFlowModel = {
         ['家戶', 'to_factor_market'],
         ['生產要素市場', 'from_household'],
       ],
+      idleAfter: '家戶',
     },
     {
       name: '生產要素',
@@ -228,10 +248,12 @@ export interface UnitChange extends Delta {
   unit: UnitName
 }
 
-/** 「最近交易」的一筆紀錄:一筆交易或一次轉化。 */
+export const IDLE_DEPLETION_NAME = '閒置耗盡'
+
+/** 「最近交易」的一筆紀錄:一筆交易、一次轉化或一次閒置耗盡。 */
 export interface LogEntry {
   id: number
-  kind: 'transaction' | 'transformation'
+  kind: 'transaction' | 'transformation' | 'depletion'
   name: string
   changes: UnitChange[]
 }
@@ -239,33 +261,48 @@ export interface LogEntry {
 /**
  * 每種轉化的累計實際量:
  * produce 的 input 為生產投入 factor、output 為生產產出 goods;
- * consume 的 input 為消費投入 goods、output 為消費產出 factor。
+ * consume 的 input 為消費投入 goods、output 為消費恢復 factor。
  */
 export type TransformedTotals = Record<TransformationKey, { input: number; output: number }>
 
 export interface SimState {
   timeMs: number
+  /** 本次模擬開始(或重設)時的稟賦;守恆檢查以此為準。 */
+  endowment: HoldingsByUnit
   holdings: HoldingsByUnit
   transformed: TransformedTotals
+  /** 累計閒置耗盡的家戶 factor。 */
+  idleDepleted: number
   /** 最新在上,最多 MAX_LOG 筆。 */
   log: LogEntry[]
-  /** 已記錄的交易與轉化總數,用來產生紀錄 id。 */
+  /** 已記錄的事件總數,用來產生紀錄 id。 */
   loggedCount: number
 }
 
-export function initialSim(model: CircularFlowModel): SimState {
+export function initialSim(model: CircularFlowModel, params: SimParams): SimState {
+  const endowment = endowments(model, params)
   return {
     timeMs: 0,
-    holdings: endowments(model),
+    endowment,
+    holdings: endowment,
     transformed: { produce: { input: 0, output: 0 }, consume: { input: 0, output: 0 } },
+    idleDepleted: 0,
     log: [],
     loggedCount: 0,
   }
 }
 
-export function endowments(model: CircularFlowModel): HoldingsByUnit {
+/** 各經濟單位的稟賦;家戶的 factor 取 params 的上限 L。 */
+export function endowments(model: CircularFlowModel, params: SimParams): HoldingsByUnit {
   return Object.fromEntries(
-    model.units.map((u) => [u.name, { factor: u.factor, goods: u.goods, currency: u.currency }]),
+    model.units.map((u) => [
+      u.name,
+      {
+        factor: u.name === HOUSEHOLD ? params.laborCap : u.factor,
+        goods: u.goods,
+        currency: u.currency,
+      },
+    ]),
   )
 }
 
@@ -284,20 +321,21 @@ export interface Conservation {
   current: Holdings
   /** Σ currency 等於稟賦總和(不變量)。 */
   currencyOk: boolean
-  /** Σ factor − 稟賦 = 累計消費產出 factor − 累計生產投入 factor。 */
+  /** Σ factor − 稟賦 = 累計消費恢復 − 累計生產投入 − 累計閒置耗盡。 */
   factorOk: boolean
   /** Σ goods − 稟賦 = 累計生產產出 goods − 累計消費投入 goods。 */
   goodsOk: boolean
   ok: boolean
 }
 
-/** 守恆檢查:貨幣量不變量,以及 factor、goods 各自的帳務式。 */
-export function checkConservation(model: CircularFlowModel, sim: SimState): Conservation {
-  const base = totals(endowments(model))
+/** 守恆檢查:貨幣量不變量,以及 factor、goods 各自的帳務式;稟賦以本次重設時為準。 */
+export function checkConservation(sim: SimState): Conservation {
+  const base = totals(sim.endowment)
   const current = totals(sim.holdings)
   const { produce, consume } = sim.transformed
   const currencyOk = current.currency === base.currency
-  const factorOk = current.factor - base.factor === consume.output - produce.input
+  const factorOk =
+    current.factor - base.factor === consume.output - produce.input - sim.idleDepleted
   const goodsOk = current.goods - base.goods === produce.output - consume.input
   return { base, current, currencyOk, factorOk, goodsOk, ok: currencyOk && factorOk && goodsOk }
 }
@@ -314,19 +352,67 @@ export function dotProgress(i: number, timeMs: number): number | null {
   return local < 0 ? null : (local % PERIOD_MS) / PERIOD_MS
 }
 
+/** 企業本期僱用需求:暫定為 L,受企業現金限制。 */
+function firmHiringDemand(holdings: HoldingsByUnit, params: SimParams): number {
+  return Math.min(params.laborCap, holdings[FIRM].currency)
+}
+
+/** 家戶本期購買需求:恢復到 L 所需的 goods,扣掉手上已有的。 */
+function householdPurchaseDemand(holdings: HoldingsByUnit, params: SimParams): number {
+  const h = holdings[HOUSEHOLD]
+  return (params.laborCap - h.factor) * params.upkeep - h.goods
+}
+
+/** 各交易的數量公式:賣方存量、下游需求、買方現金三者取小(單價 1)。 */
+const QUANTITY_RULES: Record<string, (holdings: HoldingsByUnit, params: SimParams) => number> = {
+  勞動與土地: (h, p) =>
+    Math.min(h[HOUSEHOLD].factor, firmHiringDemand(h, p), h[FACTOR_MARKET].currency),
+  生產要素: (h) => Math.min(h[FACTOR_MARKET].factor, h[FIRM].currency),
+  產出商品: (h, p) =>
+    Math.min(h[FIRM].goods, householdPurchaseDemand(h, p), h[GOODS_MARKET].currency),
+  買回商品: (h, p) =>
+    Math.min(h[GOODS_MARKET].goods, householdPurchaseDemand(h, p), h[HOUSEHOLD].currency),
+}
+
 /**
- * 交易在結算當下的數量(兩端共用,單價 1):
- * 可依當下持有量(已含同次推進中先前的結算)與模擬參數計算;目前一律為 1。
+ * 交易在結算當下的數量(兩端共用,單價 1),不小於 0:
+ * 依當下持有量(已含同次推進中先前的結算)與模擬參數計算。
  */
-const transactionQuantity: (
+function transactionQuantity(
   transaction: Transaction,
   holdings: HoldingsByUnit,
   params: SimParams,
-) => number = () => 1
+): number {
+  const rule = QUANTITY_RULES[transaction.name]
+  return rule ? Math.max(0, rule(holdings, params)) : 0
+}
+
+/**
+ * 轉化在結算當下的投入量與產出量:
+ * 生產投入企業全部 factor,產出 P 倍 goods;
+ * 消費每 U 個 goods 恢復 1 factor,最多恢復到 L,不足 U 個不消費。
+ */
+function transformationAmounts(
+  key: TransformationKey,
+  holdings: HoldingsByUnit,
+  params: SimParams,
+): { input: number; output: number } {
+  if (key === 'produce') {
+    const input = holdings[FIRM].factor
+    return { input, output: input * params.productivity }
+  }
+  const h = holdings[HOUSEHOLD]
+  const restored = Math.max(
+    0,
+    Math.min(Math.floor(h.goods / params.upkeep), params.laborCap - h.factor),
+  )
+  return { input: restored * params.upkeep, output: restored }
+}
 
 /**
  * 推進模擬時間 dtMs;期間抵達的交易依抵達時間先後結算,數量於結算當下計算;
- * 有指定轉化的交易結算後同一時刻依 params 的轉化比率結算轉化。
+ * 「勞動與土地」結算後家戶剩下的 factor 閒置耗盡;有指定轉化的交易結算後同一時刻依 params 結算轉化。
+ * 0 量的轉化與閒置耗盡不記錄。
  */
 export function advance(
   model: CircularFlowModel,
@@ -352,6 +438,7 @@ export function advance(
   }
   const newEntries: LogEntry[] = []
   let loggedCount = sim.loggedCount
+  let idleDepleted = sim.idleDepleted
 
   const apply = (unit: UnitName, delta: Delta): UnitChange => {
     const h = holdings[unit]
@@ -371,19 +458,33 @@ export function advance(
     )
     newEntries.unshift({ id: loggedCount++, kind: 'transaction', name: transaction.name, changes })
 
+    if (transaction.idleAfter) {
+      const unit = transaction.idleAfter
+      const idle = holdings[unit].factor
+      if (idle > 0) {
+        idleDepleted += idle
+        newEntries.unshift({
+          id: loggedCount++,
+          kind: 'depletion',
+          name: IDLE_DEPLETION_NAME,
+          changes: [apply(unit, { factor_delta: -idle, goods_delta: 0, currency_delta: 0 })],
+        })
+      }
+    }
+
     if (transaction.then) {
       const [unit, key] = transaction.then
       const t = unitOf.get(unit)!.transformations[key]!
-      const n = params.ratios[key]
-      const scale = (d: number) => (d > 0 ? d * n : d)
+      const { input, output } = transformationAmounts(key, holdings, params)
+      if (input === 0) continue
+      const amount = (dir: Direction) => (dir < 0 ? -input : dir > 0 ? output : 0)
       const delta: Delta = {
-        factor_delta: scale(t.factor_delta),
-        goods_delta: scale(t.goods_delta),
+        factor_delta: amount(t.factor_dir),
+        goods_delta: amount(t.goods_dir),
         currency_delta: 0,
       }
-      const values = [delta.factor_delta, delta.goods_delta]
-      transformed[key].input += -Math.min(0, ...values)
-      transformed[key].output += Math.max(0, ...values)
+      transformed[key].input += input
+      transformed[key].output += output
       newEntries.unshift({
         id: loggedCount++,
         kind: 'transformation',
@@ -393,5 +494,5 @@ export function advance(
     }
   }
   const log = [...newEntries, ...sim.log].slice(0, MAX_LOG)
-  return { timeMs, holdings, transformed, log, loggedCount }
+  return { ...sim, timeMs, holdings, transformed, idleDepleted, log, loggedCount }
 }
