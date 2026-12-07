@@ -21,6 +21,7 @@ import type {
   LogEntry,
   SimParamKey,
   SimParams,
+  SimState,
   TransformationKey,
   UnitName,
 } from './circularFlowModel'
@@ -110,8 +111,8 @@ const TRANSFORMATION_FORMULAS: Record<TransformationKey, string> = {
 }
 
 const PARAM_FIELDS: { key: SimParamKey; hint: string }[] = [
-  { key: 'productivity', hint: '1 factor → P goods' },
-  { key: 'upkeep', hint: 'U goods → 1 factor' },
+  { key: 'productivity', hint: TRANSFORMATION_FORMULAS.produce },
+  { key: 'upkeep', hint: TRANSFORMATION_FORMULAS.consume },
   { key: 'laborCap', hint: '家戶 factor 上限' },
 ]
 
@@ -151,6 +152,13 @@ function ParamInput({
         onBlur={() => setDraft(String(value))}
       />
     </label>
+  )
+}
+
+/** 模擬狀態除 timeMs 外是否有任何欄位改變(淺比較)。 */
+function changedBesidesTime(prev: SimState, next: SimState): boolean {
+  return (Object.keys(next) as (keyof SimState)[]).some(
+    (k) => k !== 'timeMs' && next[k] !== prev[k],
   )
 }
 
@@ -215,18 +223,13 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
         const prev = simRef.current
         const next = advance(model, prev, dt, paramsRef.current)
         simRef.current = next
-        // 每多一個零交易週期就自動暫停一次(循環停擺);停擺標示變化也要重繪
+        // 每多一個零交易週期就自動暫停一次(循環停擺)
         if (next.stallCount !== prev.stallCount) {
           pausedRef.current = true
           setPaused(true)
         }
-        if (
-          next.loggedCount !== prev.loggedCount ||
-          next.stalled !== prev.stalled ||
-          next.stallCount !== prev.stallCount
-        ) {
-          setSim(next)
-        }
+        // 除時間外有任何改變(含 0 量交易改變的上期銷量)就重繪,圓點數量才不會過時
+        if (changedBesidesTime(prev, next)) setSim(next)
       }
       const { timeMs } = simRef.current
       tracks.forEach((track, i) => {
@@ -287,7 +290,7 @@ export function CircularFlowView({ model }: { model: CircularFlowModel }) {
               <span role="status" className="cf-status">
                 {valid ? (
                   <>
-                    {sim.stalled && <strong className="cf-stall">循環停擺,請重設 ・ </strong>}
+                    {sim.stalled && <strong className="cf-stall">循環停擺，請重設 ・</strong>}
                     {paused ? '已暫停' : '運行中'} ・ 模擬時間 <span ref={timeRef} /> 秒
                   </>
                 ) : (

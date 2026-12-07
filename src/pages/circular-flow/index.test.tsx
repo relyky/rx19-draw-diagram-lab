@@ -169,33 +169,48 @@ describe('CircularFlowView', () => {
     expect(screen.getByRole('button', { name: '重設' })).toBeDisabled()
   })
 
-  describe('循環停擺', () => {
-    afterEach(() => {
-      vi.unstubAllGlobals()
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  /** 接管 requestAnimationFrame,回傳以 100ms 一幀推進模擬時間 ms 的函式。 */
+  function stubFrames() {
+    const pending = new Map<number, FrameRequestCallback>()
+    let nextId = 1
+    let ts = 0
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      pending.set(nextId, cb)
+      return nextId++
     })
-
-    /** 接管 requestAnimationFrame,回傳以 100ms 一幀推進模擬時間 ms 的函式。 */
-    function stubFrames() {
-      const pending = new Map<number, FrameRequestCallback>()
-      let nextId = 1
-      let ts = 0
-      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
-        pending.set(nextId, cb)
-        return nextId++
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => pending.delete(id))
+    return (ms: number) =>
+      act(() => {
+        // 第一幀 dt 為 0,多推一幀
+        for (let t = 0; t <= ms; t += 100) {
+          const callbacks = [...pending.values()]
+          pending.clear()
+          ts += 100
+          callbacks.forEach((cb) => cb(ts))
+        }
       })
-      vi.stubGlobal('cancelAnimationFrame', (id: number) => pending.delete(id))
-      return (ms: number) =>
-        act(() => {
-          // 第一幀 dt 為 0,多推一幀
-          for (let t = 0; t <= ms; t += 100) {
-            const callbacks = [...pending.values()]
-            pending.clear()
-            ts += 100
-            callbacks.forEach((cb) => cb(ts))
-          }
-        })
-    }
+  }
 
+  it('0 量交易結算後改變其他交易的數量時,圓點標示跟著更新', () => {
+    // 把「產出商品」排到最前:它以 0 量結算、不留紀錄,但把企業上期銷量記為 0,
+    // 「勞動與土地」的僱用需求因此由 L 變成 0,圓點應隨之消失
+    const salesFirst = structuredClone(CIRCULAR_FLOW_MODEL)
+    const [labor, factors, sales, buyBack] = salesFirst.transactions
+    salesFirst.transactions = [sales, labor, factors, buyBack]
+    const step = stubFrames()
+    render(<CircularFlowView model={salesFirst} />)
+    step(2800)
+    expect(dot('勞動與土地 實體流')).toHaveTextContent('10')
+    step(300)
+    expect(screen.getByText('尚無交易')).toBeInTheDocument()
+    expect(queryDot('勞動與土地 實體流')).not.toBeInTheDocument()
+  })
+
+  describe('循環停擺', () => {
     // 企業沒有現金:四筆交易全為 0,第 1 週期結束(5.25 秒)即停擺,之後每週期都是零交易
     const stuckModel = () => {
       const m = structuredClone(CIRCULAR_FLOW_MODEL)
@@ -203,14 +218,14 @@ describe('CircularFlowView', () => {
       return m
     }
 
-    it('零交易週期結束時自動暫停,狀態列顯示「循環停擺,請重設」', () => {
+    it('零交易週期結束時自動暫停,狀態列顯示「循環停擺，請重設」', () => {
       const step = stubFrames()
       render(<CircularFlowView model={stuckModel()} />)
       step(5000)
       expect(screen.getByRole('status')).toHaveTextContent('運行中')
       expect(screen.getByRole('status')).not.toHaveTextContent('循環停擺')
       step(300)
-      expect(screen.getByRole('status')).toHaveTextContent('循環停擺,請重設')
+      expect(screen.getByRole('status')).toHaveTextContent('循環停擺，請重設')
       expect(screen.getByRole('status')).toHaveTextContent('已暫停')
       expect(screen.getByRole('button', { name: '繼續' })).toBeInTheDocument()
     })
@@ -225,7 +240,7 @@ describe('CircularFlowView', () => {
       expect(screen.getByRole('status')).toHaveTextContent('運行中')
       step(600)
       expect(screen.getByRole('status')).toHaveTextContent('已暫停')
-      expect(screen.getByRole('status')).toHaveTextContent('循環停擺,請重設')
+      expect(screen.getByRole('status')).toHaveTextContent('循環停擺，請重設')
     })
 
     it('重設後取消停擺標示', async () => {
