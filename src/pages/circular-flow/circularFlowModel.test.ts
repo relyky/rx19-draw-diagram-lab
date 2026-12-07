@@ -5,6 +5,7 @@ import {
   advance,
   checkConservation,
   initialSim,
+  pendingQuantities,
   totals,
 } from './circularFlowModel'
 import type { SimParams, SimState } from './circularFlowModel'
@@ -220,6 +221,17 @@ describe('advance:企業以銷定產', () => {
     expect(stalled.holdings['企業'].goods).toBeGreaterThan(0)
     const reset = advance(model, initialSim(model, p), 3000, p)
     expect(reset.holdings['生產要素市場'].factor).toBe(10)
+  })
+
+  it('pendingQuantities 依上期銷量估算「勞動與土地」,與結算一致', () => {
+    const p = params({ productivity: 5 })
+    const labor = model.transactions.findIndex((t) => t.name === '勞動與土地')
+    expect(pendingQuantities(model, initialSim(model, p), p)[labor]).toBe(10)
+    const sim = advance(model, initialSim(model, p), 5750, p)
+    expect(sim.lastSales).toBe(10)
+    expect(pendingQuantities(model, sim, p)[labor]).toBe(0)
+    const settled = advance(model, sim, 250, p)
+    expect(settled.holdings['生產要素市場'].factor).toBe(sim.holdings['生產要素市場'].factor)
   })
 })
 

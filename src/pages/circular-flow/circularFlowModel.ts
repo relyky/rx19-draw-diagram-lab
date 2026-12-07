@@ -419,7 +419,7 @@ export function pendingQuantities(
   sim: SimState,
   params: SimParams,
 ): number[] {
-  return model.transactions.map((t) => transactionQuantity(t, sim.holdings, params))
+  return model.transactions.map((t) => transactionQuantity(t, sim.holdings, params, sim))
 }
 
 /**
