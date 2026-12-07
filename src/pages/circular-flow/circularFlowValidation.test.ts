@@ -71,21 +71,21 @@ describe('validateModel', () => {
 
   it('實體流同時搬 factor 與 goods 時不通過', () => {
     const model = cloneModel()
-    model.units[0].flows.to_factor_market.goods_delta = -1
-    model.units[3].flows.from_household.goods_delta = 1
+    model.units[0].flows.to_factor_market.goods_dir = -1
+    model.units[3].flows.from_household.goods_dir = 1
     expect(failed(model)).toEqual(['勞動與土地：實體流恰好搬一種實體量'])
   })
 
   it('實體流什麼都沒搬時不通過', () => {
     const model = cloneModel()
-    model.units[0].flows.to_factor_market.factor_delta = 0
-    model.units[3].flows.from_household.factor_delta = 0
+    model.units[0].flows.to_factor_market.factor_dir = 0
+    model.units[3].flows.from_household.factor_dir = 0
     expect(failed(model)).toContain('勞動與土地：實體流恰好搬一種實體量')
   })
 
   it('改壞一筆 delta 使兩端不相加為 0 時不通過', () => {
     const model = cloneModel()
-    model.units[0].flows.to_factor_market.currency_delta = 2
+    model.units[0].flows.to_factor_market.currency_dir = -1
     expect(failed(model)).toContain('勞動與土地：factor、goods、currency 兩端增減各自相加為 0')
   })
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CIRCULAR_FLOW_MODEL,
+  DEFAULT_PARAMS,
   DEFAULT_RATIOS,
   advance,
   checkConservation,
@@ -19,7 +20,7 @@ function run(
   onStep?: (sim: SimState) => void,
 ): SimState {
   for (let t = 0; t < totalMs; t += 250) {
-    sim = advance(model, sim, 250, ratiosAt(sim.timeMs))
+    sim = advance(model, sim, 250, { ratios: ratiosAt(sim.timeMs) })
     onStep?.(sim)
   }
   return sim
@@ -45,27 +46,27 @@ describe('initialSim', () => {
 
 describe('advance:交易結算', () => {
   it('第 3 秒「勞動與土地」只搬 factor,兩端同時結算,市場可暫時為負', () => {
-    const sim = advance(model, initialSim(model), 3000, DEFAULT_RATIOS)
+    const sim = advance(model, initialSim(model), 3000, DEFAULT_PARAMS)
     expect(sim.holdings['家戶']).toEqual({ factor: 9, goods: 0, currency: 11 })
     expect(sim.holdings['生產要素市場']).toEqual({ factor: 1, goods: 0, currency: -1 })
     expect(sim.holdings['企業']).toEqual({ factor: 0, goods: 0, currency: 30 })
   })
 
   it('「生產要素」結算後企業立即生產:factor −1、goods +1', () => {
-    const sim = advance(model, initialSim(model), 3750, DEFAULT_RATIOS)
+    const sim = advance(model, initialSim(model), 3750, DEFAULT_PARAMS)
     expect(sim.holdings['生產要素市場']).toEqual({ factor: 0, goods: 0, currency: 0 })
     expect(sim.holdings['企業']).toEqual({ factor: 0, goods: 1, currency: 29 })
     expect(sim.transformed.produce).toEqual({ input: 1, output: 1 })
   })
 
   it('「產出商品」搬 goods 到商品與服務市場', () => {
-    const sim = advance(model, initialSim(model), 4500, DEFAULT_RATIOS)
+    const sim = advance(model, initialSim(model), 4500, DEFAULT_PARAMS)
     expect(sim.holdings['企業']).toEqual({ factor: 0, goods: 0, currency: 30 })
     expect(sim.holdings['商品與服務市場']).toEqual({ factor: 0, goods: 1, currency: -1 })
   })
 
   it('「買回商品」結算後家戶立即消費:goods −1、factor +1', () => {
-    const sim = advance(model, initialSim(model), 5250, DEFAULT_RATIOS)
+    const sim = advance(model, initialSim(model), 5250, DEFAULT_PARAMS)
     expect(sim.holdings['家戶']).toEqual({ factor: 10, goods: 0, currency: 10 })
     expect(sim.holdings['商品與服務市場']).toEqual({ factor: 0, goods: 0, currency: 0 })
     expect(sim.transformed.consume).toEqual({ input: 1, output: 1 })
@@ -74,13 +75,13 @@ describe('advance:交易結算', () => {
 
 describe('advance:交易時序', () => {
   it('四筆交易依序錯開 0.75 秒,各以 3 秒為一週期;轉化緊跟在指定交易之後', () => {
-    let sim = advance(model, initialSim(model), 2999, DEFAULT_RATIOS)
+    let sim = advance(model, initialSim(model), 2999, DEFAULT_PARAMS)
     expect(sim.log).toEqual([])
-    sim = advance(model, sim, 1, DEFAULT_RATIOS) // 3.00 秒
+    sim = advance(model, sim, 1, DEFAULT_PARAMS) // 3.00 秒
     expect(sim.log.map((e) => e.name)).toEqual(['勞動與土地'])
-    sim = advance(model, sim, 750, DEFAULT_RATIOS) // 3.75 秒
+    sim = advance(model, sim, 750, DEFAULT_PARAMS) // 3.75 秒
     expect(sim.log.map((e) => e.name)).toEqual(['生產', '生產要素', '勞動與土地'])
-    sim = advance(model, sim, 1500, DEFAULT_RATIOS) // 5.25 秒
+    sim = advance(model, sim, 1500, DEFAULT_PARAMS) // 5.25 秒
     expect(sim.log.map((e) => e.name)).toEqual([
       '消費',
       '買回商品',
@@ -89,16 +90,16 @@ describe('advance:交易時序', () => {
       '生產要素',
       '勞動與土地',
     ])
-    sim = advance(model, sim, 750, DEFAULT_RATIOS) // 6.00 秒:勞動與土地第二輪
+    sim = advance(model, sim, 750, DEFAULT_PARAMS) // 6.00 秒:勞動與土地第二輪
     expect(sim.log[0].name).toBe('勞動與土地')
   })
 
   it('一次推進跨越多次抵達時,依抵達先後全部結算', () => {
     const stepped = [750, 750, 750, 750, 750, 750, 750, 750].reduce(
-      (s, dt) => advance(model, s, dt, DEFAULT_RATIOS),
+      (s, dt) => advance(model, s, dt, DEFAULT_PARAMS),
       initialSim(model),
     )
-    const jumped = advance(model, initialSim(model), 6000, DEFAULT_RATIOS)
+    const jumped = advance(model, initialSim(model), 6000, DEFAULT_PARAMS)
     expect(jumped.holdings).toEqual(stepped.holdings)
     expect(jumped.transformed).toEqual(stepped.transformed)
     expect(jumped.log.map((e) => e.name)).toEqual(stepped.log.map((e) => e.name))
@@ -106,13 +107,13 @@ describe('advance:交易時序', () => {
 
   it('沒有交易抵達時,持有量物件保留原參照', () => {
     const sim = initialSim(model)
-    expect(advance(model, sim, 100, DEFAULT_RATIOS).holdings).toBe(sim.holdings)
+    expect(advance(model, sim, 100, DEFAULT_PARAMS).holdings).toBe(sim.holdings)
   })
 })
 
 describe('advance:交易紀錄', () => {
   it('交易紀錄名稱與兩端增減', () => {
-    const sim = advance(model, initialSim(model), 3000, DEFAULT_RATIOS)
+    const sim = advance(model, initialSim(model), 3000, DEFAULT_PARAMS)
     expect(sim.log[0]).toMatchObject({
       name: '勞動與土地',
       changes: [
@@ -123,7 +124,7 @@ describe('advance:交易紀錄', () => {
   })
 
   it('轉化各記一筆,只有所屬經濟單位', () => {
-    const sim = advance(model, initialSim(model), 3750, DEFAULT_RATIOS)
+    const sim = advance(model, initialSim(model), 3750, DEFAULT_PARAMS)
     expect(sim.log[0]).toMatchObject({
       name: '生產',
       changes: [{ unit: '企業', factor_delta: -1, goods_delta: 1, currency_delta: 0 }],
@@ -131,7 +132,7 @@ describe('advance:交易紀錄', () => {
   })
 
   it('最新在上,最多保留 8 筆,id 唯一', () => {
-    const sim = advance(model, initialSim(model), 9000, DEFAULT_RATIOS)
+    const sim = advance(model, initialSim(model), 9000, DEFAULT_PARAMS)
     expect(sim.log).toHaveLength(8)
     expect(sim.log[0].name).toBe('勞動與土地')
     expect(new Set(sim.log.map((e) => e.id)).size).toBe(8)
@@ -141,12 +142,12 @@ describe('advance:交易紀錄', () => {
 describe('advance:轉化比率', () => {
   it('生產比率 2:每次生產 goods +2,企業 goods 隨週期累積', () => {
     const ratios = { produce: 2, consume: 1 }
-    let sim = advance(model, initialSim(model), 3750, ratios)
+    let sim = advance(model, initialSim(model), 3750, { ratios })
     expect(sim.holdings['企業'].goods).toBe(2)
     expect(sim.log[0].changes).toEqual([
       { unit: '企業', factor_delta: -1, goods_delta: 2, currency_delta: 0 },
     ])
-    sim = advance(model, sim, 6000, ratios) // 9.75 秒:第三次生產剛結算
+    sim = advance(model, sim, 6000, { ratios }) // 9.75 秒:第三次生產剛結算
     expect(sim.holdings['企業'].goods).toBe(4)
     expect(sim.transformed.produce).toEqual({ input: 3, output: 6 })
   })
@@ -216,7 +217,7 @@ describe('checkConservation', () => {
   })
 
   it('持有量被竄改時,帳務式不通過', () => {
-    const sim = advance(model, initialSim(model), 3750, DEFAULT_RATIOS)
+    const sim = advance(model, initialSim(model), 3750, DEFAULT_PARAMS)
     const tampered: SimState = {
       ...sim,
       holdings: { ...sim.holdings, 企業: { ...sim.holdings['企業'], goods: 5 } },
