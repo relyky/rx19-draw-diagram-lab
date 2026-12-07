@@ -382,6 +382,15 @@ function householdPurchaseDemand(holdings: HoldingsByUnit, params: SimParams): n
   return (params.laborCap - h.factor) * params.upkeep - h.goods
 }
 
+/**
+ * 商品與服務市場本期向企業採購的需求:只買下游接得住的量,不囤貨——
+ * 家戶買得起且需要的 goods(購買需求與家戶現金取小),扣掉市場手上已有的存貨。
+ */
+function goodsMarketPurchaseDemand(holdings: HoldingsByUnit, params: SimParams): number {
+  const downstream = Math.min(householdPurchaseDemand(holdings, params), holdings[HOUSEHOLD].currency)
+  return Math.max(0, downstream - holdings[GOODS_MARKET].goods)
+}
+
 /** 各交易的數量公式:賣方存量、下游需求、買方現金三者取小(單價 1)。 */
 const QUANTITY_RULES: Record<
   string,
@@ -391,7 +400,7 @@ const QUANTITY_RULES: Record<
     Math.min(h[HOUSEHOLD].factor, firmHiringDemand(h, p, lastSales), h[FACTOR_MARKET].currency),
   生產要素: (h) => Math.min(h[FACTOR_MARKET].factor, h[FIRM].currency),
   產出商品: (h, p) =>
-    Math.min(h[FIRM].goods, householdPurchaseDemand(h, p), h[GOODS_MARKET].currency),
+    Math.min(h[FIRM].goods, goodsMarketPurchaseDemand(h, p), h[GOODS_MARKET].currency),
   買回商品: (h, p) =>
     Math.min(h[GOODS_MARKET].goods, householdPurchaseDemand(h, p), h[HOUSEHOLD].currency),
 }
