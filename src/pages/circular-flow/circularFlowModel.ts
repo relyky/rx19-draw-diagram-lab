@@ -249,6 +249,8 @@ export interface UnitChange extends Delta {
 }
 
 export const IDLE_DEPLETION_NAME = '閒置耗盡'
+/** 企業銷售的交易;其數量即企業本期銷量。 */
+export const SALES_TRANSACTION = '產出商品'
 
 /** 「最近交易」的一筆紀錄:一筆交易、一次轉化或一次閒置耗盡。 */
 export interface LogEntry {
@@ -277,6 +279,8 @@ export interface SimState {
   log: LogEntry[]
   /** 已記錄的事件總數,用來產生紀錄 id。 */
   loggedCount: number
+  /** 企業上期銷量:上一筆「產出商品」的數量;null 表示尚未銷售過(第一期)。 */
+  lastSales: number | null
 }
 
 export function initialSim(model: CircularFlowModel, params: SimParams): SimState {
@@ -289,6 +293,7 @@ export function initialSim(model: CircularFlowModel, params: SimParams): SimStat
     idleDepleted: 0,
     log: [],
     loggedCount: 0,
+    lastSales: null,
   }
 }
 
@@ -352,10 +357,24 @@ export function dotProgress(i: number, timeMs: number): number | null {
   return local < 0 ? null : (local % PERIOD_MS) / PERIOD_MS
 }
 
-/** 企業本期僱用需求:暫定為 L,受企業現金限制。 */
-function firmHiringDemand(holdings: HoldingsByUnit, params: SimParams): number {
-  return Math.min(params.laborCap, holdings[FIRM].currency)
+/**
+ * 企業本期僱用需求(以銷定產),受企業現金限制:
+ * 第一期為 L;之後為 max(0, ceil((上期銷量 − 企業 goods 存貨) ÷ P))。
+ */
+function firmHiringDemand(
+  holdings: HoldingsByUnit,
+  params: SimParams,
+  lastSales: number | null,
+): number {
+  const wanted =
+    lastSales === null
+      ? params.laborCap
+      : Math.max(0, Math.ceil((lastSales - holdings[FIRM].goods) / params.productivity))
+  return Math.min(wanted, holdings[FIRM].currency)
 }
+
+/** 數量公式除持有量與參數外需要的模擬狀態。 */
+type SalesHistory = Pick<SimState, 'lastSales'>
 
 /** 家戶本期購買需求:恢復到 L 所需的 goods,扣掉手上已有的。 */
 function householdPurchaseDemand(holdings: HoldingsByUnit, params: SimParams): number {
@@ -364,9 +383,12 @@ function householdPurchaseDemand(holdings: HoldingsByUnit, params: SimParams): n
 }
 
 /** 各交易的數量公式:賣方存量、下游需求、買方現金三者取小(單價 1)。 */
-const QUANTITY_RULES: Record<string, (holdings: HoldingsByUnit, params: SimParams) => number> = {
-  勞動與土地: (h, p) =>
-    Math.min(h[HOUSEHOLD].factor, firmHiringDemand(h, p), h[FACTOR_MARKET].currency),
+const QUANTITY_RULES: Record<
+  string,
+  (holdings: HoldingsByUnit, params: SimParams, history: SalesHistory) => number
+> = {
+  勞動與土地: (h, p, { lastSales }) =>
+    Math.min(h[HOUSEHOLD].factor, firmHiringDemand(h, p, lastSales), h[FACTOR_MARKET].currency),
   生產要素: (h) => Math.min(h[FACTOR_MARKET].factor, h[FIRM].currency),
   產出商品: (h, p) =>
     Math.min(h[FIRM].goods, householdPurchaseDemand(h, p), h[GOODS_MARKET].currency),
@@ -382,9 +404,10 @@ function transactionQuantity(
   transaction: Transaction,
   holdings: HoldingsByUnit,
   params: SimParams,
+  history: SalesHistory,
 ): number {
   const rule = QUANTITY_RULES[transaction.name]
-  return rule ? Math.max(0, rule(holdings, params)) : 0
+  return rule ? Math.max(0, rule(holdings, params, history)) : 0
 }
 
 /**
@@ -423,6 +446,7 @@ function transformationAmounts(
 
 /**
  * 推進模擬時間 dtMs;期間抵達的交易依抵達時間先後結算,數量於結算當下計算;
+ * 「產出商品」的數量記為企業上期銷量,供下一次「勞動與土地」以銷定產;
  * 「勞動與土地」結算後家戶剩下的 factor 閒置耗盡;有指定轉化的交易結算後同一時刻依 params 結算轉化。
  * 只記錄數量大於 0 的事件:0 量的交易、轉化與閒置耗盡都不記錄。
  */
@@ -451,6 +475,7 @@ export function advance(
   const newEntries: LogEntry[] = []
   let loggedCount = sim.loggedCount
   let idleDepleted = sim.idleDepleted
+  let lastSales = sim.lastSales
 
   const apply = (unit: UnitName, delta: Delta): UnitChange => {
     const h = holdings[unit]
@@ -464,7 +489,8 @@ export function advance(
 
   for (const { tx } of events) {
     const transaction = model.transactions[tx]
-    const quantity = transactionQuantity(transaction, holdings, params)
+    const quantity = transactionQuantity(transaction, holdings, params, { lastSales })
+    if (transaction.name === SALES_TRANSACTION) lastSales = quantity
     const changes = transaction.pairs.map(([unit, flowKey]) =>
       apply(unit, flowDelta(unitOf.get(unit)!.flows[flowKey], quantity)),
     )
@@ -508,5 +534,5 @@ export function advance(
     }
   }
   const log = [...newEntries, ...sim.log].slice(0, MAX_LOG)
-  return { ...sim, timeMs, holdings, transformed, idleDepleted, log, loggedCount }
+  return { ...sim, timeMs, holdings, transformed, idleDepleted, log, loggedCount, lastSales }
 }
