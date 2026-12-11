@@ -1,3 +1,5 @@
+import { useActorRef, useSelector } from '@xstate/react'
+import { useEffect, useRef, useState } from 'react'
 import {
   CAPTION,
   FOOTNOTE,
@@ -8,15 +10,84 @@ import {
   UNIT_BOXES,
   VIEWBOX,
 } from './openEconomyLayout'
-import { LINES, UNITS } from './openEconomyModel'
+import { openEconomyMachine, type SimContext } from './openEconomyMachine'
+import {
+  LINES,
+  PHYSICAL_FLOW,
+  UNITS,
+  activeFlow,
+  cycleOf,
+  isValidSpeed,
+  lineById,
+  phaseOf,
+  type LineId,
+  type LogEntry,
+  type Phase,
+} from './openEconomyModel'
 import './index.css'
 
-const CARDS = [
-  { id: 'params', title: '模擬參數' },
-  { id: 'units', title: '經濟單位' },
-  { id: 'log', title: '最近紀錄' },
-  { id: 'checks', title: '模型檢查' },
-] as const
+function PlaceholderCard({ id, title }: { id: string; title: string }) {
+  return (
+    <section className="oe-card" aria-labelledby={`oe-${id}-heading`}>
+      <h2 id={`oe-${id}-heading`}>{title}</h2>
+      <p className="oe-muted">尚未啟用</p>
+    </section>
+  )
+}
+
+/** 說明文字依階段切換。 */
+const PHASE_CAPTIONS: Record<Phase, string> = {
+  lend: '① 借貸:存款人把錢存進金融市場,金融市場再把錢借給政府、企業與世界其他地區。',
+  pay: '支付:工資、稅收、轉移支付、消費支出、政府採購、投資支出、出口、進口、GDP 依序結算。',
+  repay: '② 還款:借款人付利息、到期還本金,金融市場再付存款人,錢沿虛線反向流回。',
+}
+
+function logText(e: LogEntry): string {
+  return `第 ${e.cycle + 1} 週期 ${lineById(e.line).name} ${e.amount}(${e.from} → ${e.to})`
+}
+
+/** 一條線上的圓點:金錢圓點(含標示)與反向的實體圓點;位置每幀直接改 DOM。 */
+function FlowDots({ line }: { line: LineId }) {
+  const physical = PHYSICAL_FLOW[line]
+  return (
+    <>
+      <g className="oe-dot" data-dot={line} data-dot-kind="money" opacity="0">
+        <circle r="7" className="oe-dot-money" />
+        <text x="12" y="-10" className="oe-dot-label" />
+      </g>
+      {physical && (
+        <g className="oe-dot" data-dot={line} data-dot-kind="physical" opacity="0">
+          {physical === 'goods' ? (
+            <rect x="-6" y="-6" width="12" height="12" rx="2" className="oe-dot-goods" />
+          ) : (
+            <path d="M -7 6 L 0 -8 L 7 6 Z" className="oe-dot-factor" />
+          )}
+        </g>
+      )}
+    </>
+  )
+}
+
+/** 依目前模擬狀態擺放圓點:只有進行中、金額大於 0 的那一筆顯示。 */
+function drawDots(svg: SVGSVGElement, context: SimContext) {
+  const flow = activeFlow(context.sim, context.params)
+  svg.querySelectorAll<SVGGElement>('g[data-dot]').forEach((dot) => {
+    const line = dot.dataset.dot as LineId
+    const path = svg.querySelector<SVGPathElement>(`path[data-line="${line}"]`)
+    if (!flow || flow.line !== line || !path || typeof path.getTotalLength !== 'function') {
+      dot.setAttribute('opacity', '0')
+      return
+    }
+    const physical = dot.dataset.dotKind === 'physical'
+    const p = physical ? 1 - flow.progress : flow.progress
+    const len = path.getTotalLength()
+    const pt = path.getPointAtLength(len * p)
+    dot.setAttribute('transform', `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`)
+    dot.setAttribute('opacity', '1')
+    const label = dot.querySelector('text')
+    if (label && label.textContent !== flow.label) label.textContent = flow.label
+  })
+}
 
 function Legend() {
   const { x, y } = LEGEND_ORIGIN
@@ -39,28 +110,84 @@ function Legend() {
   )
 }
 
+function SpeedInput({ speed, onChange }: { speed: number; onChange: (n: number) => void }) {
+  const [draft, setDraft] = useState(String(speed))
+  return (
+    <label className="oe-speed">
+      <span>倍速</span>
+      <input
+        type="number"
+        min={0.5}
+        max={2}
+        step={0.1}
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          const n = Number(e.target.value)
+          if (e.target.value !== '' && isValidSpeed(n)) onChange(n)
+        }}
+        onBlur={() => setDraft(String(speed))}
+      />
+    </label>
+  )
+}
+
 function OpenEconomyPage() {
+  const actor = useActorRef(openEconomyMachine, { input: {} })
+  // 只在結算(貨幣量、紀錄改變)、換階段、換週期時重繪
+  const money = useSelector(actor, (s) => s.context.sim.money)
+  const log = useSelector(actor, (s) => s.context.sim.log)
+  const phase = useSelector(actor, (s) => phaseOf(s.context.sim.timeMs))
+  const cycle = useSelector(actor, (s) => cycleOf(s.context.sim.timeMs))
+  const speed = useSelector(actor, (s) => s.context.speed)
+  const running = useSelector(actor, (s) => s.matches('running'))
+  const svgRef = useRef<SVGSVGElement | null>(null)
+
+  // requestAnimationFrame 是送 TICK 的轉接層
+  useEffect(() => {
+    let rafId = 0
+    let lastTs: number | null = null
+    const frame = (ts: number) => {
+      const dt = lastTs === null ? 0 : ts - lastTs
+      lastTs = ts
+      actor.send({ type: 'TICK', dt })
+      rafId = requestAnimationFrame(frame)
+    }
+    rafId = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(rafId)
+  }, [actor])
+
+  // 圓點位置:訂閱 actor 後直接改 DOM,不經 React 重繪
+  useEffect(() => {
+    const draw = () => {
+      if (svgRef.current) drawDots(svgRef.current, actor.getSnapshot().context)
+    }
+    draw()
+    const sub = actor.subscribe(draw)
+    return () => sub.unsubscribe()
+  }, [actor])
+
   return (
     <div className="oe-page">
       <section className="oe-card oe-figure">
         <header className="oe-header">
           <h1>循環流程圖:借款與還款</h1>
-          {/* 工具列先畫出,模擬 actor 接上後啟用 */}
           <div className="oe-toolbar">
-            <button type="button" disabled>
-              播放
+            <button
+              type="button"
+              onClick={() => actor.send({ type: running ? 'PAUSE' : 'RESUME' })}
+            >
+              {running ? '暫停' : '播放'}
             </button>
-            <button type="button" disabled>
+            <button type="button" onClick={() => actor.send({ type: 'RESET' })}>
               重設
             </button>
-            <label className="oe-speed">
-              <span>倍速</span>
-              <input type="number" min={0.5} max={2} step={0.1} defaultValue={1} disabled />
-            </label>
+            <SpeedInput speed={speed} onChange={(n) => actor.send({ type: 'SET_SPEED', speed: n })} />
           </div>
         </header>
 
         <svg
+          ref={svgRef}
           className="oe-diagram"
           viewBox={`0 0 ${VIEWBOX.width} ${VIEWBOX.height}`}
           role="img"
@@ -94,7 +221,10 @@ function OpenEconomyPage() {
           <Legend />
 
           {PHASE_MARKS.map((m) => (
-            <g key={m.key} className="oe-phase" transform={`translate(${m.x}, ${m.y})`}>
+            <g
+              key={m.key}
+              className={`oe-phase${m.key === phase ? ' active' : ''}`}
+              transform={`translate(${m.x}, ${m.y})`}>
               <rect x="0" y="-18" width={m.key === 'lend' ? 100 : 150} height="32" rx="16" />
               <text x={m.key === 'lend' ? 50 : 75} y="4">
                 {m.text}
@@ -143,27 +273,45 @@ function OpenEconomyPage() {
                 <text x={cx} y="50" className="oe-unit-role">
                   {u.role}
                 </text>
-                <text x={cx} y="76" className="oe-badge">{`貨幣量 ${u.endowment}`}</text>
+                <text x={cx} y="76" className="oe-badge">{`貨幣量 ${money[u.name]}`}</text>
               </g>
             )
           })}
 
+          <g className="oe-dots">
+            {LINES.map((l) => (
+              <FlowDots key={l.id} line={l.id} />
+            ))}
+          </g>
+
           <text x={CAPTION.x} y={CAPTION.y} className="oe-caption">
-            每個週期先 ① 借貸、再依序支付、最後 ② 到期還款:利息每週期支付,到期時本金連同利息沿虛線反向流回。
+            {PHASE_CAPTIONS[phase]}
           </text>
           <text x={FOOTNOTE.x} y={FOOTNOTE.y} className="oe-footnote">
             註:本模擬把股票發行一併當借貸處理,股息以利息表示。
           </text>
         </svg>
+        <p role="status" className="oe-status">
+          {running ? '運行中' : '已暫停'} ・ 第 {cycle + 1} 週期
+        </p>
       </section>
 
       <div className="oe-cards">
-        {CARDS.map((c) => (
-          <section key={c.id} className="oe-card" aria-labelledby={`oe-${c.id}-heading`}>
-            <h2 id={`oe-${c.id}-heading`}>{c.title}</h2>
-            <p className="oe-muted">尚未啟用</p>
-          </section>
-        ))}
+        <PlaceholderCard id="params" title="模擬參數" />
+        <PlaceholderCard id="units" title="經濟單位" />
+        <section className="oe-card" aria-labelledby="oe-log-heading">
+          <h2 id="oe-log-heading">最近紀錄</h2>
+          {log.length === 0 ? (
+            <p className="oe-muted">尚無紀錄</p>
+          ) : (
+            <ul className="oe-log">
+              {log.map((e) => (
+                <li key={e.id}>{logText(e)}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <PlaceholderCard id="checks" title="模型檢查" />
       </div>
     </div>
   )

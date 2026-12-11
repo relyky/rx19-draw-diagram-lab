@@ -1,5 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import OpenEconomyPage from './index'
 import { LINES } from './openEconomyModel'
 
@@ -85,17 +86,122 @@ describe('OpenEconomyPage 靜態圖', () => {
     ).toBeInTheDocument()
   })
 
-  it('工具列已畫出但先停用', () => {
-    render(<OpenEconomyPage />)
-    expect(screen.getByRole('button', { name: '播放' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '重設' })).toBeDisabled()
-    expect(screen.getByRole('spinbutton', { name: '倍速' })).toBeDisabled()
-  })
-
   it('圖下方預留四張卡片', () => {
     render(<OpenEconomyPage />)
     for (const name of ['模擬參數', '經濟單位', '最近紀錄', '模型檢查']) {
       expect(screen.getByRole('region', { name })).toBeInTheDocument()
     }
+  })
+})
+
+/** 接管 requestAnimationFrame,回傳以 100ms 一幀推進實際時間 ms 的函式。 */
+function stubFrames() {
+  const pending = new Map<number, FrameRequestCallback>()
+  let nextId = 1
+  let ts = 0
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    pending.set(nextId, cb)
+    return nextId++
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => pending.delete(id))
+  return (ms: number) =>
+    act(() => {
+      // 第一幀 dt 為 0,多推一幀
+      for (let t = 0; t <= ms; t += 100) {
+        const callbacks = [...pending.values()]
+        pending.clear()
+        ts += 100
+        callbacks.forEach((cb) => cb(ts))
+      }
+    })
+}
+
+const status = () => screen.getByRole('status')
+const logItems = () =>
+  within(screen.getByRole('region', { name: '最近紀錄' }))
+    .queryAllByRole('listitem')
+    .map((li) => li.textContent)
+
+describe('OpenEconomyPage 模擬', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('一進頁面就運行,狀態列顯示「運行中 ・ 第 1 週期」', () => {
+    stubFrames()
+    render(<OpenEconomyPage />)
+    expect(status()).toHaveTextContent('運行中 ・ 第 1 週期')
+    expect(screen.getByRole('button', { name: '暫停' })).toBeEnabled()
+  })
+
+  it('支付結算後徽章與最近紀錄更新,最新在上、最多 8 筆', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    tick(6 * 400)
+    expect(within(diagramUnit('企業')).getByText('貨幣量 20')).toBeInTheDocument()
+    expect(logItems()).toEqual(['第 1 週期 工資(企業) 10(企業 → 生產要素市場)'])
+    tick(9 * 400)
+    const items = logItems()
+    expect(items).toHaveLength(8)
+    expect(items[0]).toBe('第 1 週期 GDP 12(商品與服務市場 → 企業)')
+    expect(items[7]).toBe('第 1 週期 稅收 6(家戶 → 政府)')
+  })
+
+  it('一個週期後狀態列進入第 2 週期', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    tick(8000)
+    expect(status()).toHaveTextContent('運行中 ・ 第 2 週期')
+  })
+
+  it('暫停後時間不推進,按播放繼續', async () => {
+    const tick = stubFrames()
+    const user = userEvent.setup()
+    render(<OpenEconomyPage />)
+    await user.click(screen.getByRole('button', { name: '暫停' }))
+    expect(status()).toHaveTextContent('已暫停 ・ 第 1 週期')
+    tick(6 * 400)
+    expect(logItems()).toEqual([])
+    await user.click(screen.getByRole('button', { name: '播放' }))
+    tick(6 * 400)
+    expect(logItems()).toHaveLength(1)
+  })
+
+  it('重設後回到稟賦、清空紀錄,維持原本的播放或暫停狀態', async () => {
+    const tick = stubFrames()
+    const user = userEvent.setup()
+    render(<OpenEconomyPage />)
+    tick(8000 + 7 * 400)
+    await user.click(screen.getByRole('button', { name: '暫停' }))
+    await user.click(screen.getByRole('button', { name: '重設' }))
+    expect(status()).toHaveTextContent('已暫停 ・ 第 1 週期')
+    expect(logItems()).toEqual([])
+    expect(within(diagramUnit('家戶')).getByText('貨幣量 30')).toBeInTheDocument()
+  })
+
+  it('倍速 2 時推進兩倍;範圍外的倍速不採用,離開欄位後回到目前值', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    const speed = screen.getByRole('spinbutton', { name: '倍速' })
+    fireEvent.change(speed, { target: { value: '2' } })
+    tick(3 * 400)
+    expect(logItems()).toHaveLength(1)
+    fireEvent.change(speed, { target: { value: '5' } })
+    fireEvent.blur(speed)
+    expect(speed).toHaveValue(2)
+  })
+
+  it('階段標示依時段切換:① 借貸時「① 借款」亮,支付時兩者都暗', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    const lend = () => within(diagram()).getByText('① 借款').closest('g')
+    const repay = () => within(diagram()).getByText('② 到期還款').closest('g')
+    expect(lend()).toHaveClass('active')
+    expect(repay()).not.toHaveClass('active')
+    tick(6 * 400)
+    expect(lend()).not.toHaveClass('active')
+    expect(repay()).not.toHaveClass('active')
+    tick(10 * 400)
+    expect(repay()).toHaveClass('active')
   })
 })
