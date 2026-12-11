@@ -269,3 +269,46 @@
 .oe-log li {
   padding: 2px 0;
 }
+
+/* 模擬參數卡片 */
+.oe-params {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+}
+.oe-param {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.oe-param input {
+  width: 64px;
+}
+
+/* 經濟單位卡片 */
+.oe-units {
+  display: grid;
+  gap: 8px;
+}
+.oe-unit-card {
+  border: 1px solid var(--oe-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.oe-unit-card h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.oe-unit-card h3 small {
+  margin-left: 8px;
+  font-weight: normal;
+  color: var(--oe-sub);
+}
+.oe-lending {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.oe-lending .overdue {
+  color: var(--oe-bad);
+}

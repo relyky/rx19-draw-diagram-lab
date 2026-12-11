@@ -24,6 +24,8 @@ import {
   type LogEntry,
   type Phase,
 } from './openEconomyModel'
+import { ParamsCard } from './ParamsCard'
+import { UnitsCard } from './UnitsCard'
 import './index.css'
 
 function PlaceholderCard({ id, title }: { id: string; title: string }) {
@@ -140,6 +142,7 @@ function OpenEconomyPage() {
   const phase = useSelector(actor, (s) => phaseOf(s.context.sim.timeMs))
   const cycle = useSelector(actor, (s) => cycleOf(s.context.sim.timeMs))
   const speed = useSelector(actor, (s) => s.context.speed)
+  const params = useSelector(actor, (s) => s.context.params)
   const running = useSelector(actor, (s) => s.matches('running'))
   const svgRef = useRef<SVGSVGElement | null>(null)
 
@@ -297,8 +300,11 @@ function OpenEconomyPage() {
       </section>
 
       <div className="oe-cards">
-        <PlaceholderCard id="params" title="模擬參數" />
-        <PlaceholderCard id="units" title="經濟單位" />
+        <ParamsCard
+          params={params}
+          onChange={(key, value) => actor.send({ type: 'SET_PARAM', key, value })}
+        />
+        <UnitsCard money={money} />
         <section className="oe-card" aria-labelledby="oe-log-heading">
           <h2 id="oe-log-heading">最近紀錄</h2>
           {log.length === 0 ? (
