@@ -209,15 +209,119 @@ export const SLOTS: readonly Slot[] = [
 
 export type Money = Record<UnitName, number>
 
-/** 最近紀錄的一筆;kind 區分支付、存款、借款、付息、還本、逾期(後幾種由借貸補上)。 */
+/**
+ * 最近紀錄的一筆;kind 區分支付、存款、借款、付息、還本(逾期由 #22 補上)。
+ * from → to 為這筆錢實際的流向(② 還款時與線的方向相反)。
+ */
+export type LogKind = 'payment' | 'deposit' | 'loan' | 'interest' | 'principal'
+
 export type LogEntry = {
   id: number
   cycle: number
-  kind: 'payment'
+  kind: LogKind
   line: LineId
   from: UnitName
   to: UnitName
   amount: number
+}
+
+// ── 借貸(spec §5、§6) ─────────────────────────────────────────────
+
+/** 借貸線 id;每條借貸線對應一個存款人或借款人。 */
+export type LendingLineId =
+  | 'deposit-household'
+  | 'deposit-rest-of-world'
+  | 'loan-government'
+  | 'loan-firm'
+  | 'loan-rest-of-world'
+
+export type LendingKind = 'deposit' | 'loan'
+
+/**
+ * 一筆未清的存款或借款。principal、rate、term 在存入或借出當下固定;
+ * balance 為存款餘額或負債餘額;remainingCycles 為含本期在內還剩幾期(1 表示本期 ② 到期)。
+ * overdue 由逾期規則(#22)設定:付不出全額時未付利息併入 balance。
+ */
+export interface Lending {
+  line: LendingLineId
+  kind: LendingKind
+  /** 存款人或借款人。 */
+  holder: UnitName
+  principal: number
+  /** 每週期 %。 */
+  rate: number
+  /** 期限 T(週期)。 */
+  term: number
+  remainingCycles: number
+  balance: number
+  overdue: boolean
+  /** 存入或借出的週期(0 起算)。 */
+  startCycle: number
+}
+
+/** 未清的存款與借款,依借貸線;每個存款人、借款人同時最多一筆。 */
+export type Lendings = Partial<Record<LendingLineId, Lending>>
+
+/** 借貸線的種類與本金、利率參數。 */
+const LENDING_PARAMS: Record<
+  LendingLineId,
+  { kind: LendingKind; amount: ParamKey; rate: ParamKey }
+> = {
+  'deposit-household': { kind: 'deposit', amount: 'depositHousehold', rate: 'depositRate' },
+  'deposit-rest-of-world': { kind: 'deposit', amount: 'depositRestOfWorld', rate: 'depositRate' },
+  'loan-government': { kind: 'loan', amount: 'loanGovernment', rate: 'loanRate' },
+  'loan-firm': { kind: 'loan', amount: 'loanFirm', rate: 'loanRate' },
+  'loan-rest-of-world': { kind: 'loan', amount: 'loanRestOfWorld', rate: 'loanRate' },
+}
+
+function isLendingLine(id: LineId): id is LendingLineId {
+  return id in LENDING_PARAMS
+}
+
+/** 存款人或借款人:存款線的 from、借款線的 to。 */
+function holderOf(line: Line): UnitName {
+  return LENDING_PARAMS[line.id as LendingLineId].kind === 'deposit' ? line.from : line.to
+}
+
+/** 一筆借貸本期 ② 應付的利息與本金;利息 = ceil(餘額 × 利率 ÷ 100),到期再加全部餘額。 */
+export function amountDue(lending: Lending): { interest: number; principal: number } {
+  return {
+    interest: Math.ceil((lending.balance * lending.rate) / 100),
+    principal: lending.remainingCycles <= 1 ? lending.balance : 0,
+  }
+}
+
+/**
+ * 本期 ② 實際付出的利息與本金:先付利息再還本金,付款方(線的 to)的錢不夠時付到 0。
+ * 沒有未清的這一筆時皆為 0。
+ */
+export function repayment(
+  sim: SimState,
+  line: LendingLineId,
+): { interest: number; principal: number } {
+  const lending = sim.lendings[line]
+  if (!lending) return { interest: 0, principal: 0 }
+  const due = amountDue(lending)
+  const cash = sim.money[lineById(line).to]
+  const interest = Math.min(due.interest, cash)
+  return { interest, principal: Math.min(due.principal, cash - interest) }
+}
+
+/** 某經濟單位目前未清的存款與借款(經濟單位卡片、徽章讀這裡)。 */
+export function lendingsOf(lendings: Lendings, unit: UnitName): Lending[] {
+  return Object.values(lendings).filter((l) => l.holder === unit)
+}
+
+/** 徽章用的餘額合計:負債(借款人)、存款(存款人);金融市場為放款與存款餘額總和。 */
+export function lendingTotals(
+  lendings: Lendings,
+  unit: UnitName,
+): { loan: number; deposit: number } {
+  const all = Object.values(lendings)
+  const mine = unit === '金融市場' ? all : all.filter((l) => l.holder === unit)
+  const sum = (kind: LendingKind) =>
+    mine.filter((l) => l.kind === kind).reduce((a, l) => a + l.balance, 0)
+  return { loan: sum('loan'), deposit: sum('deposit') }
 }
 
 export const LOG_LIMIT = 8
@@ -232,6 +336,10 @@ export interface SimState {
   log: readonly LogEntry[]
   /** 下一筆紀錄的 id。 */
   nextLogId: number
+  /** 未清的存款與借款,依借貸線;每個存款人、借款人同時最多一筆。 */
+  lendings: Lendings
+  /** 金融市場在借貸上的累計收到(存款、借款人還本付息)與累計付出(放款、付存款人)。 */
+  financialMarket: { received: number; paid: number }
 }
 
 export function initialMoney(): Money {
@@ -240,7 +348,15 @@ export function initialMoney(): Money {
 
 /** 建立初始模擬狀態:貨幣量為稟賦、紀錄清空、週期歸零。 */
 export function initialSim(): SimState {
-  return { timeMs: 0, settledSlots: 0, money: initialMoney(), log: [], nextLogId: 1 }
+  return {
+    timeMs: 0,
+    settledSlots: 0,
+    money: initialMoney(),
+    log: [],
+    nextLogId: 1,
+    lendings: {},
+    financialMarket: { received: 0, paid: 0 },
+  }
 }
 
 /** 目前週期(0 起算)。 */
@@ -259,31 +375,92 @@ export function advance(sim: SimState, dtMs: number, params: Params): SimState {
   return next
 }
 
+/** 一筆錢的移動與它的紀錄種類。 */
+interface Transfer {
+  kind: LogKind
+  from: UnitName
+  to: UnitName
+  amount: number
+}
+
 /** 結算全域第 slotNo 個時段(0 起算),回傳新狀態。 */
 function settleSlot(sim: SimState, slotNo: number, params: Params): SimState {
-  const slot = SLOTS[slotNo % SLOTS_PER_CYCLE]
-  const settled = { ...sim, settledSlots: slotNo + 1 }
-  if (slot.phase !== 'pay') return settled // 借貸與還款由後續工作補上
+  const slotIndex = slotNo % SLOTS_PER_CYCLE
+  const slot = SLOTS[slotIndex]
+  const cycle = cycleOf(slotNo * SLOT_MS)
   const line = lineById(slot.line)
-  const amount = slotAmount(sim, slotNo % SLOTS_PER_CYCLE, params)
-  if (amount === 0) return settled
-  const money = {
-    ...sim.money,
-    [line.from]: sim.money[line.from] - amount,
-    [line.to]: sim.money[line.to] + amount,
+  let next: SimState = { ...sim, settledSlots: slotNo + 1 }
+
+  if (slot.phase === 'pay') {
+    const amount = slotAmount(sim, slotIndex, params)
+    return transfer(next, line.id, cycle, { kind: 'payment', from: line.from, to: line.to, amount })
   }
-  const entry: LogEntry = {
-    id: sim.nextLogId,
-    cycle: cycleOf(slotNo * SLOT_MS),
-    kind: 'payment',
-    line: line.id,
-    from: line.from,
-    to: line.to,
-    amount,
+
+  if (!isLendingLine(line.id)) return next
+  const lineId = line.id
+  const spec = LENDING_PARAMS[lineId]
+
+  if (slot.phase === 'lend') {
+    const amount = slotAmount(sim, slotIndex, params)
+    if (amount === 0) return next
+    const lending: Lending = {
+      line: lineId,
+      kind: spec.kind,
+      holder: holderOf(line),
+      principal: amount,
+      rate: params[spec.rate],
+      term: params.term,
+      remainingCycles: params.term,
+      balance: amount,
+      overdue: false,
+      startCycle: cycle,
+    }
+    next = { ...next, lendings: { ...next.lendings, [lineId]: lending } }
+    return transfer(next, lineId, cycle, { kind: spec.kind, from: line.from, to: line.to, amount })
   }
+
+  // ② 還款:錢沿線反向;先付利息再還本金
+  const lending = sim.lendings[lineId]
+  if (!lending) return next
+  const { interest, principal } = repayment(sim, lineId)
+  const payer = line.to
+  const payee = line.from
+  next = transfer(next, lineId, cycle, { kind: 'interest', from: payer, to: payee, amount: interest })
+  next = transfer(next, lineId, cycle, {
+    kind: 'principal',
+    from: payer,
+    to: payee,
+    amount: principal,
+  })
+  // 付不出全額的處理(逾期、未付利息併入餘額)由 #22 補上
+  const balance = lending.balance - principal
+  const lendings = { ...next.lendings }
+  if (balance === 0) delete lendings[lineId]
+  else
+    lendings[lineId] = {
+      ...lending,
+      balance,
+      remainingCycles: Math.max(1, lending.remainingCycles - 1),
+    }
+  return { ...next, lendings }
+}
+
+/** 移動一筆錢、記紀錄並累計金融市場的收付;金額 0 不移動、不記錄。 */
+function transfer(sim: SimState, line: LineId, cycle: number, t: Transfer): SimState {
+  if (t.amount === 0) return sim
+  const money = { ...sim.money }
+  money[t.from] -= t.amount
+  money[t.to] += t.amount
+  const fm = sim.financialMarket
+  const financialMarket = {
+    received: fm.received + (t.to === '金融市場' ? t.amount : 0),
+    paid: fm.paid + (t.from === '金融市場' ? t.amount : 0),
+  }
+  const entry: LogEntry = { id: sim.nextLogId, cycle, line, ...t }
   return {
-    ...settled,
+    ...sim,
     money,
+    financialMarket,
     log: [entry, ...sim.log].slice(0, LOG_LIMIT),
     nextLogId: sim.nextLogId + 1,
   }
@@ -313,8 +490,18 @@ export function lineById(id: LineId): Line {
  */
 export function slotAmount(sim: SimState, slotIndex: number, params: Params): number {
   const slot = SLOTS[slotIndex]
-  if (slot.phase !== 'pay') return 0
   const line = lineById(slot.line)
+  if (slot.phase !== 'pay') {
+    if (!isLendingLine(line.id)) return 0
+    const lending = sim.lendings[line.id]
+    if (slot.phase === 'lend') {
+      // 已有未清的同一筆時不再存入或借出
+      if (lending) return 0
+      return Math.max(0, Math.min(params[LENDING_PARAMS[line.id].amount], sim.money[line.from]))
+    }
+    const { interest, principal } = repayment(sim, line.id)
+    return interest + principal
+  }
   const key = PAYMENT_PARAM[line.id]
   const wanted = key ? params[key] : sim.money[line.from]
   return Math.max(0, Math.min(wanted, sim.money[line.from]))
@@ -351,7 +538,10 @@ export interface ActiveFlow {
   /** 沿線路徑(LINE_PATHS 方向)的進度;② 還款的錢反向走,為 1 − 時段內進度。 */
   progress: number
   amount: number
-  label: string
+  /** 金錢圓點的標示(如「稅收 6」「借款 20」「本金 20」);null 時不顯示金錢圓點。 */
+  label: string | null
+  /** ② 還款的利息硬幣標示(如「利息 2」);null 時不顯示硬幣。 */
+  coinLabel: string | null
 }
 
 /** 目前時段的錢流;金額 0 時回傳 null(不顯示圓點)。 */
@@ -367,6 +557,26 @@ export function activeFlow(sim: SimState, params: Params): ActiveFlow | null {
     phase: slot.phase,
     progress: slot.phase === 'repay' ? 1 - p : p,
     amount,
-    label: `${lineById(slot.line).name} ${amount}`,
+    ...flowLabels(sim, slot, amount),
+  }
+}
+
+function flowLabels(
+  sim: SimState,
+  slot: Slot,
+  amount: number,
+): { label: string | null; coinLabel: string | null } {
+  const line = slot.line
+  if (slot.phase === 'pay' || !isLendingLine(line)) {
+    return { label: `${lineById(line).name} ${amount}`, coinLabel: null }
+  }
+  if (slot.phase === 'lend') {
+    const kind = LENDING_PARAMS[line].kind === 'deposit' ? '存款' : '借款'
+    return { label: `${kind} ${amount}`, coinLabel: null }
+  }
+  const { interest, principal } = repayment(sim, line)
+  return {
+    label: principal > 0 ? `本金 ${principal}` : null,
+    coinLabel: interest > 0 ? `利息 ${interest}` : null,
   }
 }

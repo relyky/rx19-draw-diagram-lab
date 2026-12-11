@@ -21,6 +21,16 @@ const money = (actor: Actor) => actor.getSnapshot().context.sim.money
 const sim = (actor: Actor) => actor.getSnapshot().context.sim
 const total = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0)
 
+/** 不存不借:只看支付。 */
+const NO_LENDING: Params = {
+  ...DEFAULT_PARAMS,
+  depositHousehold: 0,
+  depositRestOfWorld: 0,
+  loanGovernment: 0,
+  loanFirm: 0,
+  loanRestOfWorld: 0,
+}
+
 const ENDOWMENT = {
   家戶: 30,
   企業: 30,
@@ -99,8 +109,8 @@ describe('模擬 actor:重設', () => {
 })
 
 describe('模擬 actor:支付', () => {
-  it('時段 1–5 沒有結算;時段 6 起依序結算 10 筆支付', () => {
-    const actor = start()
+  it('不存不借時,時段 1–5 沒有結算;時段 6 起依序結算 10 筆支付', () => {
+    const actor = start({ params: NO_LENDING })
     run(actor, 5 * SLOT_MS)
     expect(money(actor)).toEqual(ENDOWMENT)
     expect(sim(actor).log).toEqual([])
@@ -120,7 +130,7 @@ describe('模擬 actor:支付', () => {
   })
 
   it('時段 6 結算工資(企業),時段 7 生產要素市場把收到的全部轉給家戶', () => {
-    const actor = start()
+    const actor = start({ params: NO_LENDING })
     run(actor, 6 * SLOT_MS)
     expect(money(actor)).toMatchObject({ 企業: 20, 生產要素市場: 10, 家戶: 30 })
     run(actor, SLOT_MS)
@@ -128,7 +138,7 @@ describe('模擬 actor:支付', () => {
   })
 
   it('付款方錢不夠時付到 0,市場收多少轉多少,進口後剩下的全部給企業', () => {
-    const params: Params = { ...DEFAULT_PARAMS, wage: 50, consumption: 50, import: 50 }
+    const params: Params = { ...NO_LENDING, wage: 50, consumption: 50, import: 50 }
     const actor = start({ params })
     run(actor, 15 * SLOT_MS)
     // 企業付工資 30(全部);家戶 30+30−6+2=56,消費 50;商品市場收 50+4+2… 企業已 0,投資 0
@@ -145,7 +155,7 @@ describe('模擬 actor:支付', () => {
   })
 
   it('支付金額改變後,下一次該筆支付就採用;範圍外的參數不採用', () => {
-    const actor = start()
+    const actor = start({ params: NO_LENDING })
     actor.send({ type: 'SET_PARAM', key: 'tax', value: 51 })
     actor.send({ type: 'SET_PARAM', key: 'tax', value: 2.5 })
     expect(actor.getSnapshot().context.params.tax).toBe(6)
@@ -154,8 +164,8 @@ describe('模擬 actor:支付', () => {
     expect(sim(actor).log[0]).toMatchObject({ line: 'tax', amount: 1 })
   })
 
-  it('預設參數下,一個週期後每個經濟單位的貨幣量回到原值', () => {
-    const actor = start()
+  it('不存不借時,一個週期後每個經濟單位的貨幣量回到原值', () => {
+    const actor = start({ params: NO_LENDING })
     run(actor, CYCLE_MS)
     expect(money(actor)).toEqual(ENDOWMENT)
   })
@@ -168,5 +178,166 @@ describe('模擬 actor:支付', () => {
       expect(Math.min(...Object.values(money(actor)))).toBeGreaterThanOrEqual(0)
     }
     expect(Math.floor(sim(actor).timeMs / CYCLE_MS)).toBe(100)
+  })
+})
+
+describe('模擬 actor:借貸', () => {
+  it('T = 1:① 存入與借出,本金、利率、期限固定在該筆', () => {
+    const actor = start()
+    run(actor, 5 * SLOT_MS)
+    expect(money(actor)).toMatchObject({
+      家戶: 10,
+      世界其他地區: 20 - 10 + 10,
+      政府: 30,
+      企業: 50,
+      金融市場: 20 + 30 - 40,
+    })
+    expect(sim(actor).lendings['loan-firm']).toMatchObject({
+      kind: 'loan',
+      holder: '企業',
+      principal: 20,
+      balance: 20,
+      rate: 10,
+      term: 1,
+      remainingCycles: 1,
+      overdue: false,
+    })
+    expect(sim(actor).lendings['deposit-household']).toMatchObject({
+      kind: 'deposit',
+      holder: '家戶',
+      principal: 20,
+      rate: 5,
+    })
+    expect(sim(actor).log.map((e) => [e.kind, e.line, e.amount])).toEqual([
+      ['loan', 'loan-rest-of-world', 10],
+      ['loan', 'loan-firm', 20],
+      ['loan', 'loan-government', 10],
+      ['deposit', 'deposit-rest-of-world', 10],
+      ['deposit', 'deposit-household', 20],
+    ])
+  })
+
+  it('T = 1:同週期 ② 先付利息再還本金,錢沿線反向;還清後下一週期可再借', () => {
+    const actor = start()
+    run(actor, 16 * SLOT_MS)
+    // 政府借 10、利率 10%:利息 1、本金 10
+    expect(sim(actor).log.slice(0, 2).map((e) => [e.kind, e.from, e.to, e.amount])).toEqual([
+      ['principal', '政府', '金融市場', 10],
+      ['interest', '政府', '金融市場', 1],
+    ])
+    run(actor, 4 * SLOT_MS)
+    expect(sim(actor).lendings).toEqual({})
+    // 金融市場付世界其他地區:存款 10、利率 5% → 利息 ceil(0.5) = 1
+    expect(sim(actor).log.slice(0, 2).map((e) => [e.kind, e.from, e.to, e.amount])).toEqual([
+      ['principal', '金融市場', '世界其他地區', 10],
+      ['interest', '金融市場', '世界其他地區', 1],
+    ])
+    run(actor, 4 * SLOT_MS)
+    expect(sim(actor).lendings['loan-government']).toMatchObject({ principal: 10, startCycle: 1 })
+  })
+
+  it('預設參數下每週期淨變化:政府 −1、企業 −2、世界其他地區 0、家戶 +1、金融市場 +2(利差)', () => {
+    const actor = start()
+    for (let c = 1; c <= 3; c++) {
+      run(actor, CYCLE_MS)
+      expect(money(actor)).toEqual({
+        ...ENDOWMENT,
+        政府: 20 - c,
+        企業: 30 - 2 * c,
+        家戶: 30 + c,
+        金融市場: 20 + 2 * c,
+      })
+    }
+    // 金融市場的帳:貨幣量 − 稟賦 = 累計收到 − 累計付出
+    const fm = sim(actor).financialMarket
+    expect(fm.received - fm.paid).toBe(6)
+    expect(fm.received).toBe(3 * (30 + 40 + 4))
+  })
+
+  it('T = 3:連付 3 期利息、第 3 期加還本金;期間不能再借或再存;還清後下一週期可再借', () => {
+    const actor = start({ params: { ...DEFAULT_PARAMS, term: 3 } })
+    run(actor, CYCLE_MS)
+    expect(sim(actor).lendings['loan-government']).toMatchObject({
+      balance: 10,
+      remainingCycles: 2,
+    })
+    expect(sim(actor).lendings['deposit-household']).toMatchObject({
+      balance: 20,
+      remainingCycles: 2,
+    })
+    // 第 2 週期 ①:已有未清的,不再借、不再存
+    run(actor, 5 * SLOT_MS)
+    expect(sim(actor).log).toHaveLength(8)
+    expect(sim(actor).log[0].cycle).toBe(0)
+    expect(money(actor)).toMatchObject({ 政府: 29, 家戶: 11 })
+    run(actor, 2 * CYCLE_MS - 5 * SLOT_MS)
+    expect(sim(actor).lendings).toEqual({})
+    // 3 期利息:政府 3、企業 6、世界其他地區付 3 收 3、家戶收 3;本金都已還
+    expect(money(actor)).toEqual({
+      ...ENDOWMENT,
+      政府: 17,
+      企業: 24,
+      世界其他地區: 20,
+      家戶: 33,
+      金融市場: 26,
+    })
+    run(actor, 5 * SLOT_MS)
+    expect(sim(actor).lendings['loan-government']).toMatchObject({ startCycle: 3, principal: 10 })
+    expect(sim(actor).lendings['deposit-household']).toMatchObject({ startCycle: 3 })
+  })
+
+  it('利息 = ceil(餘額 × 利率 ÷ 100)', () => {
+    const actor = start({ params: { ...DEFAULT_PARAMS, loanFirm: 15, loanRate: 7 } })
+    run(actor, 17 * SLOT_MS)
+    // 15 × 7% = 1.05 → 2
+    expect(sim(actor).log[1]).toMatchObject({ kind: 'interest', line: 'loan-firm', amount: 2 })
+  })
+
+  it('借出後改金額、利率、期限,不影響該筆;下一筆才採用', () => {
+    const actor = start()
+    run(actor, 5 * SLOT_MS)
+    actor.send({ type: 'SET_PARAM', key: 'loanGovernment', value: 30 })
+    actor.send({ type: 'SET_PARAM', key: 'loanRate', value: 50 })
+    actor.send({ type: 'SET_PARAM', key: 'term', value: 5 })
+    run(actor, 11 * SLOT_MS)
+    expect(sim(actor).log.slice(0, 2).map((e) => [e.kind, e.amount])).toEqual([
+      ['principal', 10],
+      ['interest', 1],
+    ])
+    run(actor, 4 * SLOT_MS + 3 * SLOT_MS)
+    expect(sim(actor).lendings['loan-government']).toMatchObject({
+      principal: 30,
+      rate: 50,
+      term: 5,
+      remainingCycles: 5,
+    })
+  })
+
+  it('金融市場錢不夠時借出多少算多少;金額 0 不成立、不記錄', () => {
+    const actor = start({
+      params: { ...DEFAULT_PARAMS, depositHousehold: 0, loanGovernment: 100 },
+    })
+    run(actor, 5 * SLOT_MS)
+    // 金融市場 20 + 存款 10 = 30,全部借給政府;企業、世界其他地區借不到
+    expect(money(actor)).toMatchObject({ 金融市場: 0, 政府: 50 })
+    expect(sim(actor).lendings).toEqual({
+      'deposit-rest-of-world': expect.objectContaining({ principal: 10 }),
+      'loan-government': expect.objectContaining({ principal: 30, balance: 30 }),
+    })
+    expect(sim(actor).log.map((e) => [e.kind, e.line])).toEqual([
+      ['loan', 'loan-government'],
+      ['deposit', 'deposit-rest-of-world'],
+    ])
+  })
+
+  it('預設參數連跑 15 個週期,Σ 貨幣量恆為 120、貨幣量不為負', () => {
+    const actor = start()
+    for (let i = 0; i < 15 * 20; i++) {
+      run(actor, SLOT_MS)
+      expect(total(money(actor))).toBe(120)
+      expect(Math.min(...Object.values(money(actor)))).toBeGreaterThanOrEqual(0)
+    }
+    const fm = sim(actor).financialMarket
+    expect(money(actor).金融市場 - 20).toBe(fm.received - fm.paid)
   })
 })

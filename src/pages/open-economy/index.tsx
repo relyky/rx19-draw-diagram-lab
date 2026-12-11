@@ -18,14 +18,18 @@ import {
   activeFlow,
   cycleOf,
   isValidSpeed,
+  lendingTotals,
   lineById,
   phaseOf,
   type LineId,
   type LogEntry,
+  type LogKind,
   type Phase,
+  type Lendings,
+  type UnitName,
 } from './openEconomyModel'
 import { ParamsCard } from './ParamsCard'
-import { UnitsCard } from './UnitsCard'
+import { UnitsCard, type LendingViews } from './UnitsCard'
 import './index.css'
 
 function PlaceholderCard({ id, title }: { id: string; title: string }) {
@@ -44,9 +48,47 @@ const PHASE_CAPTIONS: Record<Phase, string> = {
   repay: '② 還款:借款人付利息、到期還本金,金融市場再付存款人,錢沿虛線反向流回。',
 }
 
-function logText(e: LogEntry): string {
-  return `第 ${e.cycle + 1} 週期 ${lineById(e.line).name} ${e.amount}(${e.from} → ${e.to})`
+const LOG_KIND_TEXT: Record<Exclude<LogKind, 'payment'>, string> = {
+  deposit: '存款',
+  loan: '借款',
+  interest: '付息',
+  principal: '還本',
 }
+
+function logText(e: LogEntry): string {
+  const what = e.kind === 'payment' ? lineById(e.line).name : LOG_KIND_TEXT[e.kind]
+  return `第 ${e.cycle + 1} 週期 ${what} ${e.amount}(${e.from} → ${e.to})`
+}
+
+/** 借貸徽章:借款人「負債 n」、存款人「存款 n」、金融市場「放款 n · 存款 n」。 */
+const LENDING_BADGE: Partial<Record<UnitName, (t: { loan: number; deposit: number }) => string>> =
+  {
+    政府: (t) => `負債 ${t.loan}`,
+    企業: (t) => `負債 ${t.loan}`,
+    家戶: (t) => `存款 ${t.deposit}`,
+    世界其他地區: (t) => `負債 ${t.loan} · 存款 ${t.deposit}`,
+    金融市場: (t) => `放款 ${t.loan} · 存款 ${t.deposit}`,
+  }
+
+/** 借貸狀態轉成經濟單位卡片的明細(依存款人或借款人分組)。 */
+function lendingViews(lendings: Lendings): LendingViews {
+  const views: LendingViews = {}
+  for (const l of Object.values(lendings)) {
+    const { kind, principal, rate, remainingCycles, balance, overdue } = l
+    views[l.holder] = [
+      ...(views[l.holder] ?? []),
+      { kind, principal, rate, remainingCycles, balance, overdue },
+    ]
+  }
+  return views
+}
+
+function lendingBadge(lendings: Lendings, unit: UnitName): string | null {
+  const format = LENDING_BADGE[unit]
+  return format ? format(lendingTotals(lendings, unit)) : null
+}
+
+const lendingLines = new Set(LINES.filter((l) => l.kind === 'lending').map((l) => l.id))
 
 /** 一條線上的圓點:金錢圓點(含標示)與反向的實體圓點;位置每幀直接改 DOM。 */
 function FlowDots({ line }: { line: LineId }) {
@@ -57,6 +99,12 @@ function FlowDots({ line }: { line: LineId }) {
         <circle r="7" className="oe-dot-money" />
         <text x="12" y="-10" className="oe-dot-label" />
       </g>
+      {lendingLines.has(line) && (
+        <g className="oe-dot" data-dot={line} data-dot-kind="coin" opacity="0">
+          <circle r="7" className="oe-dot-coin" />
+          <text x="12" y="12" className="oe-dot-label" />
+        </g>
+      )}
       {physical && (
         <g className="oe-dot" data-dot={line} data-dot-kind="physical" opacity="0">
           {physical === 'goods' ? (
@@ -80,14 +128,21 @@ function drawDots(svg: SVGSVGElement, context: SimContext) {
       dot.setAttribute('opacity', '0')
       return
     }
-    const physical = dot.dataset.dotKind === 'physical'
+    const kind = dot.dataset.dotKind
+    // ② 還款:金錢圓點標本金、金色硬幣標利息;標示為 null 的不顯示
+    const text = kind === 'coin' ? flow.coinLabel : kind === 'money' ? flow.label : ''
+    if (text === null) {
+      dot.setAttribute('opacity', '0')
+      return
+    }
+    const physical = kind === 'physical'
     const p = physical ? 1 - flow.progress : flow.progress
     const len = path.getTotalLength()
     const pt = path.getPointAtLength(len * p)
     dot.setAttribute('transform', `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`)
     dot.setAttribute('opacity', '1')
     const label = dot.querySelector('text')
-    if (label && label.textContent !== flow.label) label.textContent = flow.label
+    if (label && label.textContent !== text) label.textContent = text
   })
 }
 
@@ -139,6 +194,7 @@ function OpenEconomyPage() {
   // 只在結算(貨幣量、紀錄改變)、換階段、換週期時重繪
   const money = useSelector(actor, (s) => s.context.sim.money)
   const log = useSelector(actor, (s) => s.context.sim.log)
+  const lendings = useSelector(actor, (s) => s.context.sim.lendings)
   const phase = useSelector(actor, (s) => phaseOf(s.context.sim.timeMs))
   const cycle = useSelector(actor, (s) => cycleOf(s.context.sim.timeMs))
   const speed = useSelector(actor, (s) => s.context.speed)
@@ -277,6 +333,11 @@ function OpenEconomyPage() {
                   {u.role}
                 </text>
                 <text x={cx} y="76" className="oe-badge">{`貨幣量 ${money[u.name]}`}</text>
+                {LENDING_BADGE[u.name] && (
+                  <text x={cx} y={box.height + 20} className="oe-badge oe-badge-lending">
+                    {lendingBadge(lendings, u.name)}
+                  </text>
+                )}
               </g>
             )
           })}
@@ -304,7 +365,7 @@ function OpenEconomyPage() {
           params={params}
           onChange={(key, value) => actor.send({ type: 'SET_PARAM', key, value })}
         />
-        <UnitsCard money={money} />
+        <UnitsCard money={money} lending={lendingViews(lendings)} />
         <section className="oe-card" aria-labelledby="oe-log-heading">
           <h2 id="oe-log-heading">最近紀錄</h2>
           {log.length === 0 ? (
