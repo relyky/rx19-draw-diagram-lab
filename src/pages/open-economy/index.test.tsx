@@ -417,6 +417,17 @@ describe('OpenEconomyPage 借貸', () => {
     const row = within(cardUnit('企業')).getByText(/借款:本金 20.*逾期/)
     expect(row).toHaveClass('overdue')
   })
+
+  it('逾期且已過期限的借款,卡片剩餘週期顯示 0', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    // T = 1:企業借 20 後全數發工資,② 付不出全額,期限已過仍未還清
+    fireEvent.change(param('工資'), { target: { value: '50' } })
+    tick(17 * 400)
+    expect(
+      within(cardUnit('企業')).getByText('借款:本金 20、利率 10%、剩餘 0 週期、餘額 12、逾期'),
+    ).toBeInTheDocument()
+  })
 })
 
 const conservationItems = () =>

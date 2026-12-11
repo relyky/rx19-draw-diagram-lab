@@ -1,18 +1,19 @@
-import { UNITS, type Money, type UnitName } from './openEconomyModel'
+import {
+  LENDING_KIND_TEXT,
+  UNITS,
+  type Lending,
+  type Money,
+  type UnitName,
+} from './openEconomyModel'
 
 /**
- * 卡片上顯示的一筆存款或借款(spec §8)。
- * 由借貸狀態轉成此形狀後傳入;沒有借貸狀態時不傳,卡片就不顯示明細。
+ * 卡片上顯示的一筆存款或借款(spec §8);剩餘週期 0 表示已過期限。
+ * 沒有借貸狀態時不傳,卡片就不顯示明細。
  */
-export interface LendingView {
-  kind: 'deposit' | 'loan'
-  principal: number
-  /** 每週期 %。 */
-  rate: number
-  remainingCycles: number
-  balance: number
-  overdue: boolean
-}
+export type LendingView = Pick<
+  Lending,
+  'kind' | 'principal' | 'rate' | 'remainingCycles' | 'balance' | 'overdue'
+>
 
 export type LendingViews = Partial<Record<UnitName, readonly LendingView[]>>
 
@@ -23,7 +24,7 @@ export function LendingDetail({ items }: { items?: readonly LendingView[] }) {
     <ul className="oe-lending">
       {items.map((v) => (
         <li key={v.kind} className={v.overdue ? 'overdue' : undefined}>
-          {`${v.kind === 'deposit' ? '存款' : '借款'}:本金 ${v.principal}、利率 ${v.rate}%、` +
+          {`${LENDING_KIND_TEXT[v.kind]}:本金 ${v.principal}、利率 ${v.rate}%、` +
             `剩餘 ${v.remainingCycles} 週期、餘額 ${v.balance}${v.overdue ? '、逾期' : ''}`}
         </li>
       ))}

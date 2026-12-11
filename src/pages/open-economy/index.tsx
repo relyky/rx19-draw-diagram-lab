@@ -1,5 +1,5 @@
 import { useActorRef, useSelector } from '@xstate/react'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import {
   CAPTION,
   FOOTNOTE,
@@ -12,42 +12,47 @@ import {
 } from './openEconomyLayout'
 import { openEconomyMachine, type SimContext } from './openEconomyMachine'
 import {
+  FINANCIAL_MARKET,
+  LENDING_HOLDERS,
+  LENDING_KIND_TEXT,
   LINES,
   PHYSICAL_FLOW,
+  SPEED_RANGE,
   UNITS,
   activeFlow,
+  badgeOf,
   conservation,
   cycleOf,
   isValidSpeed,
-  lendingOverdue,
-  lendingTotals,
   lineById,
   phaseOf,
-  type LendingKind,
   type CheckResult,
+  type LendingKind,
+  type Lendings,
   type LineId,
   type LogEntry,
   type LogKind,
   type Phase,
-  type Lendings,
   type UnitName,
 } from './openEconomyModel'
 import { ParamsCard } from './ParamsCard'
 import { UnitsCard, type LendingViews } from './UnitsCard'
+import { ValidatedNumberInput } from './ValidatedNumberInput'
 import './index.css'
 
 /** 圖面上繪出的線:版面有路徑的線;以同一份清單交給模型檢查。 */
 const DIAGRAM_LINES = LINES.filter((l) => l.id in LINE_PATHS)
 const DIAGRAM_LINE_IDS = DIAGRAM_LINES.map((l) => l.id)
 
-const mark = (ok: boolean) => (ok ? '✓' : '✗')
+const passSymbol = (ok: boolean) => (ok ? '✓' : '✗')
+const passClass = (ok: boolean) => (ok ? 'ok' : 'fail')
 
 function ConservationBar({ results }: { results: readonly CheckResult[] }) {
   return (
     <ul className="oe-conservation" aria-label="守恆檢查">
       {results.map((r) => (
-        <li key={r.label} className={r.ok ? 'ok' : 'ng'}>
-          {`${mark(r.ok)} ${r.label}:${r.detail} ${r.ok ? '通過' : '不守恆'}`}
+        <li key={r.label} className={passClass(r.ok)}>
+          {`${passSymbol(r.ok)} ${r.label}:${r.detail} ${r.ok ? '通過' : '不守恆'}`}
         </li>
       ))}
     </ul>
@@ -60,8 +65,8 @@ function ChecksCard({ checks }: { checks: readonly CheckResult[] }) {
       <h2 id="oe-checks-heading">模型檢查</h2>
       <ul className="oe-checks">
         {checks.map((c) => (
-          <li key={c.label} className={c.ok ? 'ok' : 'ng'}>
-            {`${mark(c.ok)} ${c.label}`}
+          <li key={c.label} className={passClass(c.ok)}>
+            {`${passSymbol(c.ok)} ${c.label}`}
           </li>
         ))}
       </ul>
@@ -77,8 +82,7 @@ const PHASE_CAPTIONS: Record<Phase, string> = {
 }
 
 const LOG_KIND_TEXT: Record<Exclude<LogKind, 'payment'>, string> = {
-  deposit: '存款',
-  loan: '借款',
+  ...LENDING_KIND_TEXT,
   interest: '付息',
   principal: '還本',
   overdue: '逾期',
@@ -89,43 +93,39 @@ function logText(e: LogEntry): string {
   return `第 ${e.cycle + 1} 週期 ${what} ${e.amount}(${e.from} → ${e.to})`
 }
 
-/** 借貸徽章的項目:借款人「負債 n」、存款人「存款 n」、金融市場「放款 n · 存款 n」。 */
-const LENDING_BADGE: Partial<Record<UnitName, readonly (readonly [LendingKind, string])[]>> = {
-  政府: [['loan', '負債']],
-  企業: [['loan', '負債']],
-  家戶: [['deposit', '存款']],
-  世界其他地區: [
-    ['loan', '負債'],
-    ['deposit', '存款'],
-  ],
-  金融市場: [
-    ['loan', '放款'],
-    ['deposit', '存款'],
-  ],
+/** 徽章上的名稱:存款為「存款」;借款在借款人為「負債」、在金融市場為「放款」。 */
+function badgeLabel(kind: LendingKind, unit: UnitName): string {
+  if (kind === 'deposit') return LENDING_KIND_TEXT.deposit
+  return unit === FINANCIAL_MARKET ? '放款' : '負債'
+}
+
+/**
+ * 借貸徽章的項目:借款人「負債 n」、存款人「存款 n」、金融市場「放款 n · 存款 n」;
+ * 不是存款人、借款人或金融市場的單位沒有徽章(空陣列)。
+ */
+function badgeKinds(unit: UnitName): { kind: LendingKind; label: string }[] {
+  const kinds: LendingKind[] = ['loan', 'deposit']
+  return kinds
+    .filter((kind) => unit === FINANCIAL_MARKET || LENDING_HOLDERS[kind].includes(unit))
+    .map((kind) => ({ kind, label: badgeLabel(kind, unit) }))
 }
 
 /** 借貸狀態轉成經濟單位卡片的明細(依存款人或借款人分組)。 */
 function lendingViews(lendings: Lendings): LendingViews {
   const views: LendingViews = {}
-  for (const l of Object.values(lendings)) {
-    const { kind, principal, rate, remainingCycles, balance, overdue } = l
-    views[l.holder] = [
-      ...(views[l.holder] ?? []),
-      { kind, principal, rate, remainingCycles, balance, overdue },
-    ]
-  }
+  for (const l of Object.values(lendings)) views[l.holder] = [...(views[l.holder] ?? []), l]
   return views
 }
 
 /** 借貸徽章的內容;逾期的項目加 overdue(紅字)。 */
 function LendingBadge({ lendings, unit }: { lendings: Lendings; unit: UnitName }) {
-  const items = LENDING_BADGE[unit] ?? []
-  const totals = lendingTotals(lendings, unit)
-  const overdue = lendingOverdue(lendings, unit)
-  return items.map(([kind, label], i) => (
+  const badge = badgeOf(lendings, unit)
+  return badgeKinds(unit).map(({ kind, label }, i) => (
     <Fragment key={kind}>
       {i > 0 && ' · '}
-      <tspan className={overdue[kind] ? 'overdue' : undefined}>{`${label} ${totals[kind]}`}</tspan>
+      <tspan className={badge[kind].overdue ? 'overdue' : undefined}>
+        {`${label} ${badge[kind].balance}`}
+      </tspan>
     </Fragment>
   ))
 }
@@ -209,28 +209,6 @@ function Legend() {
   )
 }
 
-function SpeedInput({ speed, onChange }: { speed: number; onChange: (n: number) => void }) {
-  const [draft, setDraft] = useState(String(speed))
-  return (
-    <label className="oe-speed">
-      <span>倍速</span>
-      <input
-        type="number"
-        min={0.5}
-        max={2}
-        step={0.1}
-        value={draft}
-        onChange={(e) => {
-          setDraft(e.target.value)
-          const n = Number(e.target.value)
-          if (e.target.value !== '' && isValidSpeed(n)) onChange(n)
-        }}
-        onBlur={() => setDraft(String(speed))}
-      />
-    </label>
-  )
-}
-
 function OpenEconomyPage() {
   const actor = useActorRef(openEconomyMachine, { input: { diagramLineIds: DIAGRAM_LINE_IDS } })
   // 只在結算(貨幣量、紀錄改變)、換階段、換週期時重繪
@@ -291,7 +269,16 @@ function OpenEconomyPage() {
             >
               重設
             </button>
-            <SpeedInput speed={speed} onChange={(n) => actor.send({ type: 'SET_SPEED', speed: n })} />
+            <ValidatedNumberInput
+              label="倍速"
+              className="oe-speed"
+              value={speed}
+              min={SPEED_RANGE.min}
+              max={SPEED_RANGE.max}
+              step={SPEED_RANGE.step}
+              isValid={isValidSpeed}
+              onChange={(n) => actor.send({ type: 'SET_SPEED', speed: n })}
+            />
           </div>
         </header>
 
@@ -358,7 +345,7 @@ function OpenEconomyPage() {
               x={l.x}
               y={l.y}
               textAnchor={l.anchor}
-              className={`oe-label oe-label-${LINES.find((line) => line.id === l.line)?.kind}`}
+              className={`oe-label oe-label-${lineById(l.line).kind}`}
             >
               {l.text}
             </text>
@@ -383,7 +370,7 @@ function OpenEconomyPage() {
                   {u.role}
                 </text>
                 <text x={cx} y="76" className="oe-badge">{`貨幣量 ${money[u.name]}`}</text>
-                {LENDING_BADGE[u.name] && (
+                {badgeKinds(u.name).length > 0 && (
                   <text x={cx} y={box.height + 20} className="oe-badge oe-badge-lending">
                     <LendingBadge lendings={lendings} unit={u.name} />
                   </text>
