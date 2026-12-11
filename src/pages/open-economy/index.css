@@ -1,0 +1,249 @@
+/* Open Economy 頁面樣式:所有選擇器皆限定於 .oe-page,不影響其他頁面。 */
+
+.oe-page {
+  --oe-bg: #faf9f5;
+  --oe-card: #ffffff;
+  --oe-line: #e4e2da;
+  --oe-ink: #222222;
+  --oe-sub: #666666;
+  --oe-payment: #2b6cb0;
+  --oe-lending: #7b4fa0;
+  --oe-coin: #d4a017;
+  --oe-goods: #9a8c18;
+  --oe-factor: #5a8f3c;
+  --oe-agent: #fff8ec;
+  --oe-market: #eef4fb;
+  --oe-ok: #2e7d32;
+  --oe-bad: #c62828;
+
+  color-scheme: light;
+  flex: 1;
+  box-sizing: border-box;
+  padding: 20px 16px 40px;
+  background: var(--oe-bg);
+  color: var(--oe-ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-align: left;
+}
+.oe-page *,
+.oe-page *::before,
+.oe-page *::after {
+  box-sizing: border-box;
+}
+
+.oe-page h1 {
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: normal;
+  color: var(--oe-ink);
+  margin: 0;
+}
+.oe-page h2 {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.45;
+  color: var(--oe-ink);
+  margin: 0 0 10px;
+}
+
+.oe-card {
+  background: var(--oe-card);
+  border: 1px solid var(--oe-line);
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.oe-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+.oe-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.oe-toolbar button {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid #c9c7c0;
+  background: #fff;
+  color: var(--oe-ink);
+  cursor: pointer;
+}
+.oe-toolbar button:hover:not(:disabled) {
+  background: #f3f2ee;
+}
+.oe-toolbar button:disabled,
+.oe-toolbar input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.oe-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--oe-sub);
+}
+.oe-speed input {
+  width: 64px;
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid #c9c7c0;
+  border-radius: 6px;
+}
+
+/* 圖面:佔滿寬度,依 1320×1120 的座標縮放 */
+.oe-diagram {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: var(--oe-bg);
+  border-radius: 8px;
+}
+.oe-diagram text {
+  font-family: inherit;
+}
+
+.oe-line-payment,
+.oe-line-lending {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.oe-line-payment {
+  stroke: var(--oe-payment);
+}
+.oe-line-lending {
+  stroke: var(--oe-lending);
+  stroke-dasharray: 9 7;
+}
+.oe-arrow-payment {
+  fill: var(--oe-payment);
+}
+.oe-arrow-lending {
+  fill: var(--oe-lending);
+}
+
+.oe-label {
+  font-size: 15px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--oe-bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.oe-label-payment {
+  fill: var(--oe-payment);
+}
+.oe-label-lending {
+  fill: var(--oe-lending);
+}
+
+.oe-unit-box {
+  stroke: #c9c7c0;
+  stroke-width: 1.5;
+}
+.oe-unit-agent .oe-unit-box {
+  fill: var(--oe-agent);
+}
+.oe-unit-market .oe-unit-box {
+  fill: var(--oe-market);
+}
+.oe-unit-name {
+  text-anchor: middle;
+  font-size: 18px;
+  font-weight: 700;
+  fill: var(--oe-ink);
+}
+.oe-unit-role {
+  text-anchor: middle;
+  font-size: 12px;
+  fill: var(--oe-sub);
+}
+.oe-badge {
+  text-anchor: middle;
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--oe-ink);
+}
+
+.oe-legend text {
+  font-size: 14px;
+  fill: var(--oe-ink);
+}
+.oe-dot-money {
+  fill: var(--oe-payment);
+}
+.oe-dot-coin {
+  fill: var(--oe-coin);
+  stroke: #a07a0c;
+  stroke-width: 1.5;
+}
+.oe-dot-goods {
+  fill: var(--oe-goods);
+}
+.oe-dot-factor {
+  fill: var(--oe-factor);
+}
+
+/* 階段標示:預設暗,啟用時加 .active */
+.oe-phase rect {
+  fill: #ecebe6;
+  stroke: #c9c7c0;
+}
+.oe-phase text {
+  text-anchor: middle;
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--oe-sub);
+}
+.oe-phase.active rect {
+  fill: var(--oe-lending);
+  stroke: var(--oe-lending);
+}
+.oe-phase.active text {
+  fill: #fff;
+}
+
+.oe-caption {
+  text-anchor: middle;
+  font-size: 15px;
+  fill: var(--oe-ink);
+}
+.oe-footnote {
+  text-anchor: middle;
+  font-size: 13px;
+  fill: var(--oe-sub);
+}
+
+/* 圖下方四張卡片;窄螢幕改單欄 */
+.oe-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .oe-cards {
+    grid-template-columns: 1fr;
+  }
+}
+.oe-muted {
+  margin: 0;
+  color: var(--oe-sub);
+}
