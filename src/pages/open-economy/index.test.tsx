@@ -230,3 +230,124 @@ describe('OpenEconomyPage 模擬', () => {
     expect(repay()).toHaveClass('active')
   })
 })
+
+const paramsCard = () => screen.getByRole('region', { name: '模擬參數' })
+const param = (name: string) => within(paramsCard()).getByRole('spinbutton', { name })
+
+describe('OpenEconomyPage 模擬參數卡片', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('顯示 16 個參數與規格的預設值', () => {
+    render(<OpenEconomyPage />)
+    expect(within(paramsCard()).getAllByRole('spinbutton')).toHaveLength(16)
+    const expected: [string, number][] = [
+      ['政府採購', 4],
+      ['轉移支付', 2],
+      ['稅收', 6],
+      ['消費支出', 6],
+      ['工資', 10],
+      ['投資支出', 2],
+      ['出口', 3],
+      ['進口', 3],
+      ['家戶存款', 20],
+      ['世界其他地區存款', 10],
+      ['政府借款', 10],
+      ['企業借款', 20],
+      ['世界其他地區借款', 10],
+      ['存款利率(%)', 5],
+      ['借款利率(%)', 10],
+      ['期限 T(週期)', 1],
+    ]
+    for (const [name, value] of expected) expect(param(name)).toHaveValue(value)
+  })
+
+  it.each([
+    ['工資', '51'],
+    ['工資', '-1'],
+    ['工資', '2.5'],
+    ['期限 T(週期)', '0'],
+    ['借款利率(%)', '101'],
+  ])('%s 輸入範圍外的 %s 不採用,離開欄位後回到目前值', (name, text) => {
+    render(<OpenEconomyPage />)
+    const before = Number((param(name) as HTMLInputElement).value)
+    fireEvent.change(param(name), { target: { value: text } })
+    fireEvent.blur(param(name))
+    expect(param(name)).toHaveValue(before)
+  })
+
+  it('範圍外的工資不採用,下一次工資仍付原本的金額', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    fireEvent.change(param('工資'), { target: { value: '51' } })
+    tick(6 * 400)
+    expect(logItems()).toEqual(['第 1 週期 工資(企業) 10(企業 → 生產要素市場)'])
+  })
+
+  it('改支付金額後,下一次該筆支付採用新值', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    tick(6 * 400)
+    expect(logItems()[0]).toBe('第 1 週期 工資(企業) 10(企業 → 生產要素市場)')
+    fireEvent.change(param('工資'), { target: { value: '7' } })
+    fireEvent.blur(param('工資'))
+    expect(param('工資')).toHaveValue(7)
+    tick(8000)
+    expect(logItems()).toContain('第 2 週期 工資(企業) 7(企業 → 生產要素市場)')
+  })
+
+  it('重設後參數保留', async () => {
+    stubFrames()
+    const user = userEvent.setup()
+    render(<OpenEconomyPage />)
+    fireEvent.change(param('稅收'), { target: { value: '9' } })
+    fireEvent.change(param('期限 T(週期)'), { target: { value: '3' } })
+    await user.click(screen.getByRole('button', { name: '重設' }))
+    expect(param('稅收')).toHaveValue(9)
+    expect(param('期限 T(週期)')).toHaveValue(3)
+  })
+
+  it('重新進入頁面參數回到預設', () => {
+    stubFrames()
+    const { unmount } = render(<OpenEconomyPage />)
+    fireEvent.change(param('稅收'), { target: { value: '9' } })
+    unmount()
+    render(<OpenEconomyPage />)
+    expect(param('稅收')).toHaveValue(6)
+  })
+})
+
+const unitsCard = () => screen.getByRole('region', { name: '經濟單位' })
+const cardUnit = (name: string) => within(unitsCard()).getByRole('article', { name })
+
+describe('OpenEconomyPage 經濟單位卡片', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['家戶', '經濟主體', 30],
+    ['企業', '經濟主體', 30],
+    ['政府', '經濟主體', 20],
+    ['世界其他地區', '經濟主體', 20],
+    ['金融市場', '市場', 20],
+    ['商品與服務市場', '市場', 0],
+    ['生產要素市場', '市場', 0],
+  ])('%s 顯示角色 %s、貨幣量與稟賦 %i', (name, role, endowment) => {
+    render(<OpenEconomyPage />)
+    const unit = cardUnit(name)
+    expect(within(unit).getByText(role)).toBeInTheDocument()
+    expect(within(unit).getByText(`貨幣量 ${endowment}`)).toBeInTheDocument()
+    expect(within(unit).getByText(`稟賦 ${endowment}`)).toBeInTheDocument()
+  })
+
+  it('支付結算後貨幣量更新,稟賦不變', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    tick(6 * 400)
+    const firm = cardUnit('企業')
+    expect(within(firm).getByText('貨幣量 20')).toBeInTheDocument()
+    expect(within(firm).getByText('稟賦 30')).toBeInTheDocument()
+  })
+})
