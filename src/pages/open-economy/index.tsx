@@ -16,11 +16,13 @@ import {
   PHYSICAL_FLOW,
   UNITS,
   activeFlow,
+  conservation,
   cycleOf,
   isValidSpeed,
   lendingTotals,
   lineById,
   phaseOf,
+  type CheckResult,
   type LineId,
   type LogEntry,
   type LogKind,
@@ -32,11 +34,35 @@ import { ParamsCard } from './ParamsCard'
 import { UnitsCard, type LendingViews } from './UnitsCard'
 import './index.css'
 
-function PlaceholderCard({ id, title }: { id: string; title: string }) {
+/** 圖面上繪出的線:版面有路徑的線;以同一份清單交給模型檢查。 */
+const DIAGRAM_LINES = LINES.filter((l) => l.id in LINE_PATHS)
+const DIAGRAM_LINE_IDS = DIAGRAM_LINES.map((l) => l.id)
+
+const mark = (ok: boolean) => (ok ? '✓' : '✗')
+
+function ConservationBar({ results }: { results: readonly CheckResult[] }) {
   return (
-    <section className="oe-card" aria-labelledby={`oe-${id}-heading`}>
-      <h2 id={`oe-${id}-heading`}>{title}</h2>
-      <p className="oe-muted">尚未啟用</p>
+    <ul className="oe-conservation" aria-label="守恆檢查">
+      {results.map((r) => (
+        <li key={r.label} className={r.ok ? 'ok' : 'ng'}>
+          {`${mark(r.ok)} ${r.label}:${r.detail} ${r.ok ? '通過' : '不守恆'}`}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ChecksCard({ checks }: { checks: readonly CheckResult[] }) {
+  return (
+    <section className="oe-card" aria-labelledby="oe-checks-heading">
+      <h2 id="oe-checks-heading">模型檢查</h2>
+      <ul className="oe-checks">
+        {checks.map((c) => (
+          <li key={c.label} className={c.ok ? 'ok' : 'ng'}>
+            {`${mark(c.ok)} ${c.label}`}
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -190,7 +216,7 @@ function SpeedInput({ speed, onChange }: { speed: number; onChange: (n: number) 
 }
 
 function OpenEconomyPage() {
-  const actor = useActorRef(openEconomyMachine, { input: {} })
+  const actor = useActorRef(openEconomyMachine, { input: { diagramLineIds: DIAGRAM_LINE_IDS } })
   // 只在結算(貨幣量、紀錄改變)、換階段、換週期時重繪
   const money = useSelector(actor, (s) => s.context.sim.money)
   const log = useSelector(actor, (s) => s.context.sim.log)
@@ -200,6 +226,9 @@ function OpenEconomyPage() {
   const speed = useSelector(actor, (s) => s.context.speed)
   const params = useSelector(actor, (s) => s.context.params)
   const running = useSelector(actor, (s) => s.matches('running'))
+  const checkFailed = useSelector(actor, (s) => s.matches('checkFailed'))
+  const checks = useSelector(actor, (s) => s.context.checks)
+  const financialMarket = useSelector(actor, (s) => s.context.sim.financialMarket)
   const svgRef = useRef<SVGSVGElement | null>(null)
 
   // requestAnimationFrame 是送 TICK 的轉接層
@@ -234,11 +263,16 @@ function OpenEconomyPage() {
           <div className="oe-toolbar">
             <button
               type="button"
+              disabled={checkFailed}
               onClick={() => actor.send({ type: running ? 'PAUSE' : 'RESUME' })}
             >
               {running ? '暫停' : '播放'}
             </button>
-            <button type="button" onClick={() => actor.send({ type: 'RESET' })}>
+            <button
+              type="button"
+              disabled={checkFailed}
+              onClick={() => actor.send({ type: 'RESET' })}
+            >
               重設
             </button>
             <SpeedInput speed={speed} onChange={(n) => actor.send({ type: 'SET_SPEED', speed: n })} />
@@ -291,7 +325,7 @@ function OpenEconomyPage() {
             </g>
           ))}
 
-          {LINES.map((l) => (
+          {DIAGRAM_LINES.map((l) => (
             <path
               key={l.id}
               id={l.id}
@@ -356,8 +390,11 @@ function OpenEconomyPage() {
           </text>
         </svg>
         <p role="status" className="oe-status">
-          {running ? '運行中' : '已暫停'} ・ 第 {cycle + 1} 週期
+          {checkFailed
+            ? '模型檢查未通過,動畫未啟動'
+            : `${running ? '運行中' : '已暫停'} ・ 第 ${cycle + 1} 週期`}
         </p>
+        <ConservationBar results={conservation({ money, lendings, financialMarket })} />
       </section>
 
       <div className="oe-cards">
@@ -378,7 +415,7 @@ function OpenEconomyPage() {
             </ul>
           )}
         </section>
-        <PlaceholderCard id="checks" title="模型檢查" />
+        <ChecksCard checks={checks} />
       </div>
     </div>
   )
