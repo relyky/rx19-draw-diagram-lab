@@ -21,6 +21,21 @@ afterEach(() => {
 })
 
 describe('App 路由', () => {
+  it('直接開啟 #/open-economy 顯示開放經濟頁', () => {
+    window.location.hash = '#/open-economy'
+    render(<App />)
+    expect(screen.getByRole('heading', { name: '循環流程圖:借款與還款' })).toBeInTheDocument()
+  })
+
+  it('導覽列 Open Economy 連結可進入開放經濟頁', async () => {
+    const user = userEvent.setup()
+    window.location.hash = '#/'
+    render(<App />)
+    await user.click(screen.getByRole('link', { name: 'Open Economy' }))
+    expect(window.location.hash).toBe('#/open-economy')
+    expect(screen.getByRole('heading', { name: '循環流程圖:借款與還款' })).toBeInTheDocument()
+  })
+
   it('直接開啟 #/circular-flow 顯示循環流量頁', () => {
     window.location.hash = '#/circular-flow'
     render(<App />)
