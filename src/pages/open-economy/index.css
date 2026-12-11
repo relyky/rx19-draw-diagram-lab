@@ -200,6 +200,17 @@
   fill: var(--oe-factor);
 }
 
+/* 動畫圓點:位置與顯示由模擬 actor 的訂閱直接改 DOM */
+.oe-dot-label {
+  font-size: 14px;
+  font-weight: 700;
+  fill: var(--oe-ink);
+  paint-order: stroke;
+  stroke: var(--oe-bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
 /* 階段標示:預設暗,啟用時加 .active */
 .oe-phase rect {
   fill: #ecebe6;
@@ -246,4 +257,15 @@
 .oe-muted {
   margin: 0;
   color: var(--oe-sub);
+}
+.oe-status {
+  margin: 8px 0 0;
+  color: var(--oe-sub);
+}
+.oe-log {
+  margin: 0;
+  padding-left: 18px;
+}
+.oe-log li {
+  padding: 2px 0;
 }
