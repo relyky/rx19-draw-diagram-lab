@@ -341,3 +341,117 @@ describe('模擬 actor:借貸', () => {
     expect(money(actor).金融市場 - 20).toBe(fm.received - fm.paid)
   })
 })
+
+describe('模擬 actor:逾期', () => {
+  it('借款人付不出全額:先息後本,記一筆逾期;還清前不能再借,還清後下一週期可再借', () => {
+    // 工資 50:企業借 20 後全數發工資,② 時只有 GDP 10,應付 2 + 20
+    const actor = start({ params: { ...DEFAULT_PARAMS, wage: 50 } })
+    run(actor, 17 * SLOT_MS)
+    expect(sim(actor).log.slice(0, 3).map((e) => [e.kind, e.from, e.to, e.amount])).toEqual([
+      ['overdue', '企業', '金融市場', 12],
+      ['principal', '企業', '金融市場', 8],
+      ['interest', '企業', '金融市場', 2],
+    ])
+    expect(money(actor).企業).toBe(0)
+    expect(sim(actor).lendings['loan-firm']).toMatchObject({ balance: 12, overdue: true })
+    // 第 2 週期 ①:逾期中不能再借
+    actor.send({ type: 'SET_PARAM', key: 'wage', value: 0 })
+    actor.send({ type: 'SET_PARAM', key: 'consumption', value: 50 })
+    run(actor, 3 * SLOT_MS + 5 * SLOT_MS)
+    expect(sim(actor).lendings['loan-firm']).toMatchObject({ startCycle: 0, balance: 12 })
+    // 第 2 週期 ②:應付 ceil(1.2) + 12 = 14,還清
+    run(actor, 12 * SLOT_MS)
+    expect(sim(actor).lendings['loan-firm']).toBeUndefined()
+    run(actor, 3 * SLOT_MS + 4 * SLOT_MS)
+    expect(sim(actor).lendings['loan-firm']).toMatchObject({ startCycle: 2, overdue: false })
+  })
+
+  it('未付利息併入負債餘額;逾期後即使未到期,每期應付 = 利息 + 全部餘額', () => {
+    // T = 5、利率 100%:企業借到金融市場全部的 50
+    const actor = start({
+      params: {
+        ...DEFAULT_PARAMS,
+        term: 5,
+        loanRate: 100,
+        loanFirm: 100,
+        loanGovernment: 0,
+        loanRestOfWorld: 0,
+      },
+    })
+    run(actor, CYCLE_MS)
+    expect(sim(actor).lendings['loan-firm']).toMatchObject({ balance: 50, overdue: false })
+    // 第 2 週期:應付利息 50,只付得出 30;未付 20 併入餘額
+    run(actor, CYCLE_MS)
+    expect(sim(actor).lendings['loan-firm']).toMatchObject({
+      balance: 70,
+      overdue: true,
+      remainingCycles: 3,
+    })
+    expect(sim(actor).log.find((e) => e.kind === 'overdue')).toMatchObject({
+      cycle: 1,
+      line: 'loan-firm',
+      amount: 20,
+    })
+    // 第 3 週期:應付 70 + 70,只付得出利息 10;未付利息 60 併入餘額
+    run(actor, CYCLE_MS)
+    expect(sim(actor).lendings['loan-firm']).toMatchObject({ balance: 130, overdue: true })
+    expect(sim(actor).log.find((e) => e.kind === 'overdue')).toMatchObject({
+      cycle: 2,
+      amount: 130,
+    })
+  })
+
+  it('金融市場付不出存款人:未付部分併入存款餘額;存款人領回全額前不能再存', () => {
+    // 不借款、存款利率 100%:金融市場 70,付家戶 30 + 30 後只剩 10 給世界其他地區
+    const actor = start({
+      params: {
+        ...DEFAULT_PARAMS,
+        depositRate: 100,
+        depositHousehold: 100,
+        depositRestOfWorld: 20,
+        loanGovernment: 0,
+        loanFirm: 0,
+        loanRestOfWorld: 0,
+      },
+    })
+    run(actor, CYCLE_MS)
+    expect(sim(actor).log.slice(0, 2).map((e) => [e.kind, e.from, e.to, e.amount])).toEqual([
+      ['overdue', '金融市場', '世界其他地區', 30],
+      ['interest', '金融市場', '世界其他地區', 10],
+    ])
+    expect(money(actor).金融市場).toBe(0)
+    expect(sim(actor).lendings['deposit-rest-of-world']).toMatchObject({
+      balance: 30,
+      overdue: true,
+    })
+    // 第 2 週期 ①:世界其他地區不能再存;家戶已領回,可再存
+    run(actor, 5 * SLOT_MS)
+    expect(sim(actor).lendings['deposit-rest-of-world']).toMatchObject({ startCycle: 0 })
+    expect(sim(actor).lendings['deposit-household']).toMatchObject({ startCycle: 1 })
+    expect(sim(actor).log[0]).toMatchObject({ kind: 'deposit', line: 'deposit-household' })
+  })
+
+  it('回歸:預設參數下企業第 16 週期、政府第 21 週期首次逾期', () => {
+    const actor = start()
+    const firstOverdue: Partial<Record<string, number>> = {}
+    for (let i = 0; i < 25 * 20; i++) {
+      run(actor, SLOT_MS)
+      const e = sim(actor).log[0]
+      if (e?.kind === 'overdue' && firstOverdue[e.from] === undefined) {
+        firstOverdue[e.from] = e.cycle + 1
+      }
+    }
+    expect(firstOverdue.企業).toBe(16)
+    expect(firstOverdue.政府).toBe(21)
+  })
+
+  it('預設參數連跑 100 個週期(含逾期),Σ 貨幣量恆為 120、貨幣量不為負', () => {
+    const actor = start()
+    for (let i = 0; i < 100 * 20; i++) {
+      run(actor, SLOT_MS)
+      expect(total(money(actor))).toBe(120)
+      expect(Math.min(...Object.values(money(actor)))).toBeGreaterThanOrEqual(0)
+    }
+    expect(Object.values(sim(actor).lendings).some((l) => l.overdue)).toBe(true)
+  })
+})

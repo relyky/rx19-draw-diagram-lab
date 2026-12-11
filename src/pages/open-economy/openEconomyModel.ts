@@ -210,10 +210,11 @@ export const SLOTS: readonly Slot[] = [
 export type Money = Record<UnitName, number>
 
 /**
- * 最近紀錄的一筆;kind 區分支付、存款、借款、付息、還本(逾期由 #22 補上)。
- * from → to 為這筆錢實際的流向(② 還款時與線的方向相反)。
+ * 最近紀錄的一筆;kind 區分支付、存款、借款、付息、還本與逾期。
+ * from → to 為這筆錢實際的流向(② 還款時與線的方向相反);
+ * 逾期時 from 為付不出的一方、amount 為本期應付而未付的金額(不移動錢)。
  */
-export type LogKind = 'payment' | 'deposit' | 'loan' | 'interest' | 'principal'
+export type LogKind = 'payment' | 'deposit' | 'loan' | 'interest' | 'principal' | 'overdue'
 
 export type LogEntry = {
   id: number
@@ -240,7 +241,7 @@ export type LendingKind = 'deposit' | 'loan'
 /**
  * 一筆未清的存款或借款。principal、rate、term 在存入或借出當下固定;
  * balance 為存款餘額或負債餘額;remainingCycles 為含本期在內還剩幾期(1 表示本期 ② 到期)。
- * overdue 由逾期規則(#22)設定:付不出全額時未付利息併入 balance。
+ * overdue:付不出全額即逾期,未付利息併入 balance,之後每期應付利息 + 全部餘額,直到還清。
  */
 export interface Lending {
   line: LendingLineId
@@ -283,11 +284,14 @@ function holderOf(line: Line): UnitName {
   return LENDING_PARAMS[line.id as LendingLineId].kind === 'deposit' ? line.from : line.to
 }
 
-/** 一筆借貸本期 ② 應付的利息與本金;利息 = ceil(餘額 × 利率 ÷ 100),到期再加全部餘額。 */
+/**
+ * 一筆借貸本期 ② 應付的利息與本金;利息 = ceil(餘額 × 利率 ÷ 100),
+ * 到期或逾期時再加全部餘額。
+ */
 export function amountDue(lending: Lending): { interest: number; principal: number } {
   return {
     interest: Math.ceil((lending.balance * lending.rate) / 100),
-    principal: lending.remainingCycles <= 1 ? lending.balance : 0,
+    principal: lending.remainingCycles <= 1 || lending.overdue ? lending.balance : 0,
   }
 }
 
@@ -312,16 +316,31 @@ export function lendingsOf(lendings: Lendings, unit: UnitName): Lending[] {
   return Object.values(lendings).filter((l) => l.holder === unit)
 }
 
+/** 徽章上屬於某經濟單位的借貸:金融市場為全部,其餘為自己是存款人或借款人的。 */
+function badgeLendings(lendings: Lendings, unit: UnitName): Lending[] {
+  const all = Object.values(lendings)
+  return unit === '金融市場' ? all : all.filter((l) => l.holder === unit)
+}
+
 /** 徽章用的餘額合計:負債(借款人)、存款(存款人);金融市場為放款與存款餘額總和。 */
 export function lendingTotals(
   lendings: Lendings,
   unit: UnitName,
 ): { loan: number; deposit: number } {
-  const all = Object.values(lendings)
-  const mine = unit === '金融市場' ? all : all.filter((l) => l.holder === unit)
+  const mine = badgeLendings(lendings, unit)
   const sum = (kind: LendingKind) =>
     mine.filter((l) => l.kind === kind).reduce((a, l) => a + l.balance, 0)
   return { loan: sum('loan'), deposit: sum('deposit') }
+}
+
+/** 徽章上的負債(放款)、存款是否含逾期的一筆(逾期項目紅字)。 */
+export function lendingOverdue(
+  lendings: Lendings,
+  unit: UnitName,
+): Record<LendingKind, boolean> {
+  const mine = badgeLendings(lendings, unit)
+  const any = (kind: LendingKind) => mine.some((l) => l.kind === kind && l.overdue)
+  return { loan: any('loan'), deposit: any('deposit') }
 }
 
 export const LOG_LIMIT = 8
@@ -432,8 +451,20 @@ function settleSlot(sim: SimState, slotNo: number, params: Params): SimState {
     to: payee,
     amount: principal,
   })
-  // 付不出全額的處理(逾期、未付利息併入餘額)由 #22 補上
-  const balance = lending.balance - principal
+  // 付不出全額即逾期:未付利息併入餘額,記一筆逾期(應付而未付的金額,不移動錢)
+  const due = amountDue(lending)
+  const shortfall = due.interest + due.principal - interest - principal
+  if (shortfall > 0) {
+    next = appendLog(next, {
+      cycle,
+      kind: 'overdue',
+      line: lineId,
+      from: payer,
+      to: payee,
+      amount: shortfall,
+    })
+  }
+  const balance = lending.balance + (due.interest - interest) - principal
   const lendings = { ...next.lendings }
   if (balance === 0) delete lendings[lineId]
   else
@@ -441,8 +472,18 @@ function settleSlot(sim: SimState, slotNo: number, params: Params): SimState {
       ...lending,
       balance,
       remainingCycles: Math.max(1, lending.remainingCycles - 1),
+      overdue: lending.overdue || shortfall > 0,
     }
   return { ...next, lendings }
+}
+
+/** 把一筆紀錄放到最近紀錄最上面(最多 LOG_LIMIT 筆)。 */
+function appendLog(sim: SimState, entry: Omit<LogEntry, 'id'>): SimState {
+  return {
+    ...sim,
+    log: [{ id: sim.nextLogId, ...entry }, ...sim.log].slice(0, LOG_LIMIT),
+    nextLogId: sim.nextLogId + 1,
+  }
 }
 
 /** 移動一筆錢、記紀錄並累計金融市場的收付;金額 0 不移動、不記錄。 */
@@ -456,14 +497,7 @@ function transfer(sim: SimState, line: LineId, cycle: number, t: Transfer): SimS
     received: fm.received + (t.to === '金融市場' ? t.amount : 0),
     paid: fm.paid + (t.from === '金融市場' ? t.amount : 0),
   }
-  const entry: LogEntry = { id: sim.nextLogId, cycle, line, ...t }
-  return {
-    ...sim,
-    money,
-    financialMarket,
-    log: [entry, ...sim.log].slice(0, LOG_LIMIT),
-    nextLogId: sim.nextLogId + 1,
-  }
+  return appendLog({ ...sim, money, financialMarket }, { cycle, line, ...t })
 }
 
 /** 支付金額取自的參數;不在表中的支付(兩個市場轉出)付出手上全部。 */

@@ -1,5 +1,5 @@
 import { useActorRef, useSelector } from '@xstate/react'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   CAPTION,
   FOOTNOTE,
@@ -18,9 +18,11 @@ import {
   activeFlow,
   cycleOf,
   isValidSpeed,
+  lendingOverdue,
   lendingTotals,
   lineById,
   phaseOf,
+  type LendingKind,
   type LineId,
   type LogEntry,
   type LogKind,
@@ -53,6 +55,7 @@ const LOG_KIND_TEXT: Record<Exclude<LogKind, 'payment'>, string> = {
   loan: '借款',
   interest: '付息',
   principal: '還本',
+  overdue: '逾期',
 }
 
 function logText(e: LogEntry): string {
@@ -60,15 +63,20 @@ function logText(e: LogEntry): string {
   return `第 ${e.cycle + 1} 週期 ${what} ${e.amount}(${e.from} → ${e.to})`
 }
 
-/** 借貸徽章:借款人「負債 n」、存款人「存款 n」、金融市場「放款 n · 存款 n」。 */
-const LENDING_BADGE: Partial<Record<UnitName, (t: { loan: number; deposit: number }) => string>> =
-  {
-    政府: (t) => `負債 ${t.loan}`,
-    企業: (t) => `負債 ${t.loan}`,
-    家戶: (t) => `存款 ${t.deposit}`,
-    世界其他地區: (t) => `負債 ${t.loan} · 存款 ${t.deposit}`,
-    金融市場: (t) => `放款 ${t.loan} · 存款 ${t.deposit}`,
-  }
+/** 借貸徽章的項目:借款人「負債 n」、存款人「存款 n」、金融市場「放款 n · 存款 n」。 */
+const LENDING_BADGE: Partial<Record<UnitName, readonly (readonly [LendingKind, string])[]>> = {
+  政府: [['loan', '負債']],
+  企業: [['loan', '負債']],
+  家戶: [['deposit', '存款']],
+  世界其他地區: [
+    ['loan', '負債'],
+    ['deposit', '存款'],
+  ],
+  金融市場: [
+    ['loan', '放款'],
+    ['deposit', '存款'],
+  ],
+}
 
 /** 借貸狀態轉成經濟單位卡片的明細(依存款人或借款人分組)。 */
 function lendingViews(lendings: Lendings): LendingViews {
@@ -83,9 +91,17 @@ function lendingViews(lendings: Lendings): LendingViews {
   return views
 }
 
-function lendingBadge(lendings: Lendings, unit: UnitName): string | null {
-  const format = LENDING_BADGE[unit]
-  return format ? format(lendingTotals(lendings, unit)) : null
+/** 借貸徽章的內容;逾期的項目加 overdue(紅字)。 */
+function LendingBadge({ lendings, unit }: { lendings: Lendings; unit: UnitName }) {
+  const items = LENDING_BADGE[unit] ?? []
+  const totals = lendingTotals(lendings, unit)
+  const overdue = lendingOverdue(lendings, unit)
+  return items.map(([kind, label], i) => (
+    <Fragment key={kind}>
+      {i > 0 && ' · '}
+      <tspan className={overdue[kind] ? 'overdue' : undefined}>{`${label} ${totals[kind]}`}</tspan>
+    </Fragment>
+  ))
 }
 
 const lendingLines = new Set(LINES.filter((l) => l.kind === 'lending').map((l) => l.id))
@@ -335,7 +351,7 @@ function OpenEconomyPage() {
                 <text x={cx} y="76" className="oe-badge">{`貨幣量 ${money[u.name]}`}</text>
                 {LENDING_BADGE[u.name] && (
                   <text x={cx} y={box.height + 20} className="oe-badge oe-badge-lending">
-                    {lendingBadge(lendings, u.name)}
+                    <LendingBadge lendings={lendings} unit={u.name} />
                   </text>
                 )}
               </g>
