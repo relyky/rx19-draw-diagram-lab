@@ -134,17 +134,42 @@ describe('OpenEconomyPage 模擬', () => {
     expect(screen.getByRole('button', { name: '暫停' })).toBeEnabled()
   })
 
-  it('支付結算後徽章與最近紀錄更新,最新在上、最多 8 筆', () => {
+  it('結算後徽章與最近紀錄更新,最新在上、最多 8 筆', () => {
     const tick = stubFrames()
     render(<OpenEconomyPage />)
     tick(6 * 400)
-    expect(within(diagramUnit('企業')).getByText('貨幣量 20')).toBeInTheDocument()
-    expect(logItems()).toEqual(['第 1 週期 工資(企業) 10(企業 → 生產要素市場)'])
+    expect(within(diagramUnit('企業')).getByText('貨幣量 40')).toBeInTheDocument()
+    expect(logItems()).toEqual([
+      '第 1 週期 工資(企業) 10(企業 → 生產要素市場)',
+      '第 1 週期 借款 10(金融市場 → 世界其他地區)',
+      '第 1 週期 借款 20(金融市場 → 企業)',
+      '第 1 週期 借款 10(金融市場 → 政府)',
+      '第 1 週期 存款 10(世界其他地區 → 金融市場)',
+      '第 1 週期 存款 20(家戶 → 金融市場)',
+    ])
     tick(9 * 400)
     const items = logItems()
     expect(items).toHaveLength(8)
     expect(items[0]).toBe('第 1 週期 GDP 12(商品與服務市場 → 企業)')
     expect(items[7]).toBe('第 1 週期 稅收 6(家戶 → 政府)')
+  })
+
+  it('借貸後徽章顯示負債、存款、放款 · 存款;② 還款記付息與還本', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    expect(within(diagramUnit('政府')).getByText('負債 0')).toBeInTheDocument()
+    tick(5 * 400)
+    expect(within(diagramUnit('政府')).getByText('負債 10')).toBeInTheDocument()
+    expect(within(diagramUnit('企業')).getByText('負債 20')).toBeInTheDocument()
+    expect(within(diagramUnit('家戶')).getByText('存款 20')).toBeInTheDocument()
+    expect(within(diagramUnit('世界其他地區')).getByText('負債 10 · 存款 10')).toBeInTheDocument()
+    expect(within(diagramUnit('金融市場')).getByText('放款 40 · 存款 30')).toBeInTheDocument()
+    tick(11 * 400)
+    expect(logItems().slice(0, 2)).toEqual([
+      '第 1 週期 還本 10(政府 → 金融市場)',
+      '第 1 週期 付息 1(政府 → 金融市場)',
+    ])
+    expect(within(diagramUnit('政府')).getByText('負債 0')).toBeInTheDocument()
   })
 
   it('一個週期後狀態列進入第 2 週期', () => {
@@ -164,7 +189,7 @@ describe('OpenEconomyPage 模擬', () => {
     expect(logItems()).toEqual([])
     await user.click(screen.getByRole('button', { name: '播放' }))
     tick(6 * 400)
-    expect(logItems()).toHaveLength(1)
+    expect(logItems()).toHaveLength(6)
   })
 
   it('重設後回到稟賦、清空紀錄,維持原本的播放或暫停狀態', async () => {
@@ -185,7 +210,7 @@ describe('OpenEconomyPage 模擬', () => {
     const speed = screen.getByRole('spinbutton', { name: '倍速' })
     fireEvent.change(speed, { target: { value: '2' } })
     tick(3 * 400)
-    expect(logItems()).toHaveLength(1)
+    expect(logItems()).toHaveLength(6)
     fireEvent.change(speed, { target: { value: '5' } })
     fireEvent.blur(speed)
     expect(speed).toHaveValue(2)
