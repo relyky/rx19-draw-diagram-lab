@@ -315,3 +315,30 @@
 .oe-lending .overdue {
   color: var(--oe-bad);
 }
+
+/* 守恆檢查列與模型檢查卡片 */
+.oe-conservation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9em;
+}
+.oe-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.oe-checks li {
+  padding: 2px 0;
+}
+.oe-conservation .ok,
+.oe-checks .ok {
+  color: #2e7d32;
+}
+.oe-conservation .ng,
+.oe-checks .ng {
+  color: #c62828;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createActor } from 'xstate'
 import { MAX_TICK_MS, openEconomyMachine, type SimInput } from './openEconomyMachine'
-import { DEFAULT_PARAMS, type Params } from './openEconomyModel'
+import { DEFAULT_PARAMS, conservation, type Params } from './openEconomyModel'
 
 const SLOT_MS = 400
 const CYCLE_MS = 8000
@@ -445,13 +445,96 @@ describe('模擬 actor:逾期', () => {
     expect(firstOverdue.政府).toBe(21)
   })
 
-  it('預設參數連跑 100 個週期(含逾期),Σ 貨幣量恆為 120、貨幣量不為負', () => {
+  it('預設參數連跑 100 個週期(含逾期),Σ 貨幣量恆為 120、貨幣量不為負、守恆檢查皆通過', () => {
     const actor = start()
     for (let i = 0; i < 100 * 20; i++) {
       run(actor, SLOT_MS)
       expect(total(money(actor))).toBe(120)
+      // 未付利息同時併入借款人(存款人)餘額與金融市場放款(存款)餘額
+      expect(conservation(sim(actor)).filter((r) => !r.ok)).toEqual([])
       expect(Math.min(...Object.values(money(actor)))).toBeGreaterThanOrEqual(0)
     }
     expect(Object.values(sim(actor).lendings).some((l) => l.overdue)).toBe(true)
+  })
+})
+
+describe('模擬 actor:模型檢查', () => {
+  it('預設模型、圖面與參數下 7 項通過,進入運行中', () => {
+    const actor = start()
+    const checks = actor.getSnapshot().context.checks
+    expect(checks).toHaveLength(7)
+    expect(checks.every((c) => c.ok)).toBe(true)
+    expect(actor.getSnapshot().matches('running')).toBe(true)
+  })
+
+  it('圖面少一條線時停在模型檢查未通過:TICK 不推進,RESUME、RESET 無作用', () => {
+    const actor = start({
+      diagramLineIds: ['wage-firm', 'wage-household', 'tax'],
+    })
+    expect(actor.getSnapshot().matches('checkFailed')).toBe(true)
+    expect(actor.getSnapshot().context.checks[1].ok).toBe(false)
+    actor.send({ type: 'TICK', dt: 50 })
+    actor.send({ type: 'RESUME' })
+    actor.send({ type: 'TICK', dt: 50 })
+    expect(sim(actor).timeMs).toBe(0)
+    expect(actor.getSnapshot().matches('checkFailed')).toBe(true)
+  })
+
+  it('參數範圍外時不進入運行中', () => {
+    const actor = start({ params: { ...DEFAULT_PARAMS, term: 0 } })
+    expect(actor.getSnapshot().matches('checkFailed')).toBe(true)
+  })
+})
+
+describe('模擬 actor:守恆檢查', () => {
+  const allOk = (actor: Actor) => conservation(sim(actor)).every((c) => c.ok)
+
+  it('預設參數下三項守恆檢查一開始就通過', () => {
+    const actor = start()
+    expect(conservation(sim(actor)).map((c) => c.label)).toEqual([
+      'Σ 貨幣量 = 120',
+      '金融市場:貨幣量 − 稟賦 = 累計收到 − 累計付出',
+      '負債餘額總和 = 放款餘額;存款餘額總和 = 存款餘額',
+    ])
+    expect(allOk(actor)).toBe(true)
+  })
+
+  it('連跑 5 個週期(含借貸、利息、到期還本)每個時段三項都通過', () => {
+    const actor = start({ params: { ...DEFAULT_PARAMS, term: 3 } })
+    for (let i = 0; i < 5 * 20; i++) {
+      run(actor, SLOT_MS)
+      expect(allOk(actor)).toBe(true)
+    }
+  })
+
+  it('狀態被竄改時對應的項目不守恆', () => {
+    const s = sim(start())
+    const fail = (x: typeof s) =>
+      conservation(x)
+        .map((c, i) => (c.ok ? 0 : i + 1))
+        .filter((n) => n > 0)
+    expect(fail({ ...s, money: { ...s.money, 家戶: 31 } })).toEqual([1])
+    expect(fail({ ...s, money: { ...s.money, 金融市場: 21, 家戶: 29 } })).toEqual([2])
+    expect(fail({ ...s, financialMarket: { received: 5, paid: 0 } })).toEqual([2])
+    // 守恆列 3 比對的是借款人與金融市場的帳;以一筆沒有對應借款人的借款模擬不一致
+    expect(
+      fail({
+        ...s,
+        lendings: {
+          'loan-firm': {
+            line: 'loan-firm',
+            kind: 'loan',
+            holder: '金融市場',
+            principal: 1,
+            rate: 0,
+            term: 1,
+            remainingCycles: 1,
+            balance: 1,
+            overdue: false,
+            startCycle: 0,
+          },
+        },
+      }),
+    ).toEqual([3])
   })
 })

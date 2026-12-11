@@ -418,3 +418,53 @@ describe('OpenEconomyPage 借貸', () => {
     expect(row).toHaveClass('overdue')
   })
 })
+
+const conservationItems = () =>
+  within(screen.getByRole('list', { name: '守恆檢查' }))
+    .getAllByRole('listitem')
+    .map((li) => li.textContent)
+
+describe('OpenEconomyPage 守恆檢查與模型檢查', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('守恆檢查列在預設參數下三項都通過', () => {
+    stubFrames()
+    render(<OpenEconomyPage />)
+    expect(conservationItems()).toEqual([
+      '✓ Σ 貨幣量 = 120:120 通過',
+      '✓ 金融市場:貨幣量 − 稟賦 = 累計收到 − 累計付出:0 = 0 − 0 通過',
+      '✓ 負債餘額總和 = 放款餘額;存款餘額總和 = 存款餘額:負債 0 / 放款 0;存款 0 / 存款 0 通過',
+    ])
+  })
+
+  it('守恆檢查列隨模擬更新:① 借貸後金融市場的帳與餘額', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    tick(5 * 400)
+    expect(conservationItems()).toEqual([
+      '✓ Σ 貨幣量 = 120:120 通過',
+      '✓ 金融市場:貨幣量 − 稟賦 = 累計收到 − 累計付出:-10 = 30 − 40 通過',
+      '✓ 負債餘額總和 = 放款餘額;存款餘額總和 = 存款餘額:負債 40 / 放款 40;存款 30 / 存款 30 通過',
+    ])
+  })
+
+  it('模型檢查卡片逐項列出 7 項,預設下都是 ✓', () => {
+    stubFrames()
+    render(<OpenEconomyPage />)
+    const items = within(screen.getByRole('region', { name: '模型檢查' })).getAllByRole(
+      'listitem',
+    )
+    expect(items).toHaveLength(7)
+    expect(items.map((li) => li.textContent)).toEqual([
+      '✓ 每個經濟單位欄位齊全(名稱、角色、稟賦)',
+      '✓ 15 條線各自恰好對應一筆支付或借貸,且都存在於圖面',
+      '✓ 每筆支付、借貸兩端的貨幣量增減相加為 0',
+      '✓ 只有家戶、世界其他地區有存款;只有政府、企業、世界其他地區有借款',
+      '✓ 每個存款人、借款人同時最多一筆未清',
+      '✓ 參數皆在範圍內',
+      '✓ 稟賦皆非負',
+    ])
+  })
+})

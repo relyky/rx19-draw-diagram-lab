@@ -614,3 +614,62 @@ function flowLabels(
     coinLabel: interest > 0 ? `利息 ${interest}` : null,
   }
 }
+
+// ── 模型資料(模型檢查的輸入) ─────────────────────────────────────
+
+/** 模型資料:經濟單位、15 條線與 20 個時段;模型檢查以此為輸入。 */
+export interface OpenEconomyModel {
+  units: readonly EconomicUnit[]
+  lines: readonly Line[]
+  slots: readonly Slot[]
+}
+
+export const OPEN_ECONOMY_MODEL: OpenEconomyModel = { units: UNITS, lines: LINES, slots: SLOTS }
+
+// ── 守恆檢查(spec §9) ─────────────────────────────────────────────
+
+/** 一項檢查的結果(守恆檢查列、模型檢查卡片共用)。 */
+export interface CheckResult {
+  ok: boolean
+  label: string
+  /** 守恆檢查列顯示的目前數值。 */
+  detail?: string
+}
+
+/** 基準:全系統貨幣量總和 = 稟賦總和(120)。 */
+export const MONEY_BASELINE = UNITS.reduce((a, u) => a + u.endowment, 0)
+
+/**
+ * 守恆檢查列的三項:Σ 貨幣量 = 基準;金融市場的帳;
+ * 各借款人負債 = 金融市場放款餘額、各存款人存款 = 金融市場存款餘額。
+ */
+export function conservation(
+  sim: Pick<SimState, 'money' | 'lendings' | 'financialMarket'>,
+): CheckResult[] {
+  const total = Object.values(sim.money).reduce((a, b) => a + b, 0)
+  const fmEndowment = UNITS.find((u) => u.name === '金融市場')?.endowment ?? 0
+  const { received, paid } = sim.financialMarket
+  const fmGain = sim.money['金融市場'] - fmEndowment
+  const fm = lendingTotals(sim.lendings, '金融市場')
+  const holders = UNITS.filter((u) => u.name !== '金融市場').map((u) =>
+    lendingTotals(sim.lendings, u.name),
+  )
+  const sum = (k: 'loan' | 'deposit') => holders.reduce((a, t) => a + t[k], 0)
+  return [
+    {
+      ok: total === MONEY_BASELINE,
+      label: `Σ 貨幣量 = ${MONEY_BASELINE}`,
+      detail: `${total}`,
+    },
+    {
+      ok: fmGain === received - paid,
+      label: '金融市場:貨幣量 − 稟賦 = 累計收到 − 累計付出',
+      detail: `${fmGain} = ${received} − ${paid}`,
+    },
+    {
+      ok: sum('loan') === fm.loan && sum('deposit') === fm.deposit,
+      label: '負債餘額總和 = 放款餘額;存款餘額總和 = 存款餘額',
+      detail: `負債 ${sum('loan')} / 放款 ${fm.loan};存款 ${sum('deposit')} / 存款 ${fm.deposit}`,
+    },
+  ]
+}

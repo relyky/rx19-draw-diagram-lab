@@ -1,17 +1,22 @@
 // 模擬 actor(ADR 0002):本頁的模擬時鐘。時間只由 TICK 推進,
 // 結算規則是開放經濟模型的純函式,由 action 呼叫。
 import { assign, setup } from 'xstate'
+import { LINE_PATHS } from './openEconomyLayout'
 import {
+  OPEN_ECONOMY_MODEL,
   DEFAULT_PARAMS,
   SPEED_RANGE,
   advance,
   initialSim,
   isValidParam,
   isValidSpeed,
+  type CheckResult,
+  type OpenEconomyModel,
   type ParamKey,
   type Params,
   type SimState,
 } from './openEconomyModel'
+import { allPassed, validateModel } from './openEconomyValidation'
 
 /** 每次 TICK 的實際經過時間上限(毫秒,乘上倍速前);避免分頁切回時一次跳太多。 */
 export const MAX_TICK_MS = 100
@@ -20,6 +25,8 @@ export interface SimContext {
   sim: SimState
   params: Params
   speed: number
+  /** 啟動時的模型檢查結果(7 項)。 */
+  checks: readonly CheckResult[]
 }
 
 export type SimEvent =
@@ -33,6 +40,10 @@ export type SimEvent =
 export interface SimInput {
   params?: Params
   speed?: number
+  /** 模型資料;預設為正式模型。 */
+  model?: OpenEconomyModel
+  /** 圖面上繪出的線 id;預設為版面 LINE_PATHS 的線。 */
+  diagramLineIds?: readonly string[]
 }
 
 export const openEconomyMachine = setup({
@@ -42,8 +53,7 @@ export const openEconomyMachine = setup({
     input: {} as SimInput,
   },
   guards: {
-    // 模型檢查(#24 補上);目前一律通過
-    modelCheckPassed: () => true,
+    modelCheckPassed: ({ context }) => allPassed(context.checks),
   },
   actions: {
     tick: assign(({ context, event }) => {
@@ -63,11 +73,19 @@ export const openEconomyMachine = setup({
   },
 }).createMachine({
   id: 'openEconomy',
-  context: ({ input }) => ({
-    sim: initialSim(),
-    params: input.params ?? DEFAULT_PARAMS,
-    speed: input.speed ?? SPEED_RANGE.default,
-  }),
+  context: ({ input }) => {
+    const params = input.params ?? DEFAULT_PARAMS
+    return {
+      sim: initialSim(),
+      params,
+      speed: input.speed ?? SPEED_RANGE.default,
+      checks: validateModel(
+        input.model ?? OPEN_ECONOMY_MODEL,
+        input.diagramLineIds ?? Object.keys(LINE_PATHS),
+        params,
+      ),
+    }
+  },
   initial: 'checking',
   on: {
     SET_PARAM: { actions: 'setParam' },
@@ -77,6 +95,7 @@ export const openEconomyMachine = setup({
     checking: {
       always: [{ guard: 'modelCheckPassed', target: 'running' }, { target: 'checkFailed' }],
     },
+    // 模型檢查未通過:動畫不啟動,TICK、播放/暫停與重設皆無作用
     checkFailed: {},
     running: {
       on: {
