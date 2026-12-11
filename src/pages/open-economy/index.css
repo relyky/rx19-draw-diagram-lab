@@ -309,6 +309,9 @@
   margin: 4px 0 0;
   padding-left: 18px;
 }
+.oe-badge-lending .overdue {
+  fill: var(--oe-bad);
+}
 .oe-lending .overdue {
   color: var(--oe-bad);
 }

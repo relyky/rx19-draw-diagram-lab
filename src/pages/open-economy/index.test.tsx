@@ -6,6 +6,9 @@ import { LINES } from './openEconomyModel'
 
 const diagram = () => screen.getByRole('img', { name: '開放經濟循環流程圖' })
 const diagramUnit = (name: string) => within(diagram()).getByRole('group', { name })
+/** 借貸徽章的完整文字(各項目分段標示)。 */
+const lendingBadge = (name: string) =>
+  diagramUnit(name).querySelector('.oe-badge-lending')?.textContent
 
 describe('OpenEconomyPage 靜態圖', () => {
   it.each([
@@ -162,8 +165,8 @@ describe('OpenEconomyPage 模擬', () => {
     expect(within(diagramUnit('政府')).getByText('負債 10')).toBeInTheDocument()
     expect(within(diagramUnit('企業')).getByText('負債 20')).toBeInTheDocument()
     expect(within(diagramUnit('家戶')).getByText('存款 20')).toBeInTheDocument()
-    expect(within(diagramUnit('世界其他地區')).getByText('負債 10 · 存款 10')).toBeInTheDocument()
-    expect(within(diagramUnit('金融市場')).getByText('放款 40 · 存款 30')).toBeInTheDocument()
+    expect(lendingBadge('世界其他地區')).toBe('負債 10 · 存款 10')
+    expect(lendingBadge('金融市場')).toBe('放款 40 · 存款 30')
     tick(11 * 400)
     expect(logItems().slice(0, 2)).toEqual([
       '第 1 週期 還本 10(政府 → 金融市場)',
@@ -396,6 +399,23 @@ describe('OpenEconomyPage 借貸', () => {
     expect(
       within(cardUnit('政府')).getByText('借款:本金 10、利率 50%、剩餘 2 週期、餘額 10'),
     ).toBeInTheDocument()
+  })
+
+  it('付不出全額時最近紀錄記「逾期」,逾期項目的徽章與卡片明細紅字', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    // 工資 50:企業借 20 後全數發工資,② 只付得出 10(利息 2、本金 8)
+    fireEvent.change(param('工資'), { target: { value: '50' } })
+    tick(17 * 400)
+    expect(logItems()[0]).toBe('第 1 週期 逾期 12(企業 → 金融市場)')
+    const badge = within(diagramUnit('企業')).getByText('負債 12')
+    expect(badge).toHaveClass('overdue')
+    expect(within(diagramUnit('政府')).getByText('負債 0')).not.toHaveClass('overdue')
+    // 金融市場:只有放款含逾期,存款不紅
+    expect(within(diagramUnit('金融市場')).getByText('放款 22')).toHaveClass('overdue')
+    expect(within(diagramUnit('金融市場')).getByText('存款 30')).not.toHaveClass('overdue')
+    const row = within(cardUnit('企業')).getByText(/借款:本金 20.*逾期/)
+    expect(row).toHaveClass('overdue')
   })
 })
 
