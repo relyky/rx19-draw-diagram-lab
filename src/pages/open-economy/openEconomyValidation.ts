@@ -1,38 +1,84 @@
 // 模型檢查(spec §9):純函式,輸入模型、圖面上的線 id 與參數,回傳 7 項結果。
 // 任一項未通過時模擬 actor 停在「模型檢查未通過」,動畫不啟動。
 import {
+  LENDING_HOLDERS,
   PARAM_SPECS,
+  initialSim,
   isValidParam,
+  lendingRole,
+  settleFlow,
   type CheckResult,
+  type Lending,
+  type LendingLineId,
   type Line,
+  type Money,
   type OpenEconomyModel,
   type Params,
-  type UnitName,
+  type Phase,
+  type SettleFlow,
+  type SimState,
+  type UnitRole,
 } from './openEconomyModel'
 
 export type { CheckResult }
 
-const ROLES = ['經濟主體', '市場']
-const FINANCIAL_MARKET: UnitName = '金融市場'
-const DEPOSITORS: readonly string[] = ['家戶', '世界其他地區']
-const BORROWERS: readonly string[] = ['政府', '企業', '世界其他地區']
+const ROLES: readonly UnitRole[] = ['經濟主體', '市場']
 const LINE_COUNT = 15
-
-/** 借貸線的種類與存款人或借款人:錢流向金融市場為存款、從金融市場流出為借款。 */
-function lendingRole(line: Line): { kind: 'deposit' | 'loan'; holder: string } | null {
-  if (line.to === FINANCIAL_MARKET && line.from !== FINANCIAL_MARKET)
-    return { kind: 'deposit', holder: line.from }
-  if (line.from === FINANCIAL_MARKET && line.to !== FINANCIAL_MARKET)
-    return { kind: 'loan', holder: line.to }
-  return null
-}
+/** 代表狀態中每個經濟單位的貨幣量:夠付任何一筆,讓每筆都實際移動錢。 */
+const REPRESENTATIVE_MONEY = 100
 
 const count = <T>(xs: readonly T[], pred: (x: T) => boolean) => xs.filter(pred).length
+
+/**
+ * 結算一筆前的代表狀態:每個單位都有錢;② 還款時這條線有一筆到期的未清借貸。
+ */
+function representativeSim(model: OpenEconomyModel, phase: Phase, line: Line): SimState {
+  const money = Object.fromEntries(
+    model.units.map((u) => [u.name, REPRESENTATIVE_MONEY]),
+  ) as Money
+  const sim: SimState = { ...initialSim(), money }
+  const role = lendingRole(line)
+  if (phase !== 'repay' || !role) return sim
+  const lending: Lending = {
+    line: line.id as LendingLineId,
+    kind: role.kind,
+    holder: role.holder,
+    principal: 10,
+    rate: 10,
+    term: 1,
+    remainingCycles: 1,
+    balance: 10,
+    overdue: false,
+    startCycle: 0,
+  }
+  return { ...sim, lendings: { [line.id]: lending } }
+}
+
+/**
+ * 以結算規則實際結算一筆:兩端的貨幣量增減相加為 0,其他經濟單位不變。
+ */
+function settlesBalanced(
+  model: OpenEconomyModel,
+  phase: Phase,
+  line: Line,
+  params: Params,
+  settle: SettleFlow,
+): boolean {
+  const before = representativeSim(model, phase, line)
+  const after = settle(before, phase, line, params)
+  const delta = (name: keyof Money) => after.money[name] - before.money[name]
+  const others = model.units.filter((u) => u.name !== line.from && u.name !== line.to)
+  return delta(line.from) + delta(line.to) === 0 && others.every((u) => delta(u.name) === 0)
+}
+
+/** 一條線會結算的階段:支付在 pay;借貸在 ① lend 與 ② repay。 */
+const phasesOf = (line: Line): Phase[] => (line.kind === 'payment' ? ['pay'] : ['lend', 'repay'])
 
 export function validateModel(
   model: OpenEconomyModel,
   diagramLineIds: readonly string[],
   params: Params,
+  settle: SettleFlow = settleFlow,
 ): CheckResult[] {
   const { units, lines, slots } = model
   const unitNames = new Set<string>(units.map((u) => u.name))
@@ -51,7 +97,7 @@ export function validateModel(
   // 支付在 pay 時段恰好一次;借貸在 ① lend 與 ② repay 時段各恰好一次;時段不引用不存在的線
   const drawn = new Set(diagramLineIds)
   const lineIds = new Set(lines.map((l) => l.id))
-  const slotsOf = (l: Line, phase: string) =>
+  const slotsOf = (l: Line, phase: Phase) =>
     count(slots, (s) => s.line === l.id && s.phase === phase)
   const oneEach =
     lines.length === LINE_COUNT &&
@@ -67,15 +113,17 @@ export function validateModel(
     slots.every((s) => lineIds.has(s.line)) &&
     lines.every((l) => drawn.has(l.id))
 
-  // 每筆都是同一金額從一端移到另一端:兩端是不同的經濟單位時增減相加為 0
+  // 兩端是模型中不同的經濟單位,且以結算規則實際結算每一筆時兩端增減相加為 0
   const balanced = lines.every(
-    (l) => unitNames.has(l.from) && unitNames.has(l.to) && l.from !== l.to,
+    (l) =>
+      unitNames.has(l.from) &&
+      unitNames.has(l.to) &&
+      l.from !== l.to &&
+      phasesOf(l).every((phase) => settlesBalanced(model, phase, l, params, settle)),
   )
 
   const rolesAllowed = roles.every(
-    (r) =>
-      r !== null &&
-      (r.kind === 'deposit' ? DEPOSITORS.includes(r.holder) : BORROWERS.includes(r.holder)),
+    (r) => r !== null && LENDING_HOLDERS[r.kind].includes(r.holder),
   )
 
   const known = roles.filter((r) => r !== null)

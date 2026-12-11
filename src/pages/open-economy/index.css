@@ -338,7 +338,7 @@
 .oe-checks .ok {
   color: #2e7d32;
 }
-.oe-conservation .ng,
-.oe-checks .ng {
+.oe-conservation .fail,
+.oe-checks .fail {
   color: #c62828;
 }

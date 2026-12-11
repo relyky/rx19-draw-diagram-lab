@@ -507,6 +507,23 @@ describe('模擬 actor:守恆檢查', () => {
     }
   })
 
+  it('逾期(未付利息併入餘額)連跑 4 個週期,每個時段三項都通過', () => {
+    const actor = start({
+      params: { ...DEFAULT_PARAMS, term: 5, loanRate: 100, loanFirm: 100, depositRate: 100 },
+    })
+    for (let i = 0; i < 4 * 20; i++) {
+      run(actor, SLOT_MS)
+      expect(allOk(actor)).toBe(true)
+    }
+    expect(Object.values(sim(actor).lendings).some((l) => l.overdue)).toBe(true)
+  })
+
+  it('金融市場的放款餘額、存款餘額隨 ① 借貸更新', () => {
+    const actor = start()
+    run(actor, 5 * SLOT_MS)
+    expect(sim(actor).financialMarket).toMatchObject({ loanBalance: 40, depositBalance: 30 })
+  })
+
   it('狀態被竄改時對應的項目不守恆', () => {
     const s = sim(start())
     const fail = (x: typeof s) =>
@@ -515,8 +532,13 @@ describe('模擬 actor:守恆檢查', () => {
         .filter((n) => n > 0)
     expect(fail({ ...s, money: { ...s.money, 家戶: 31 } })).toEqual([1])
     expect(fail({ ...s, money: { ...s.money, 金融市場: 21, 家戶: 29 } })).toEqual([2])
-    expect(fail({ ...s, financialMarket: { received: 5, paid: 0 } })).toEqual([2])
-    // 守恆列 3 比對的是借款人與金融市場的帳;以一筆沒有對應借款人的借款模擬不一致
+    expect(fail({ ...s, financialMarket: { ...s.financialMarket, received: 5 } })).toEqual([2])
+    // 守恆列 3 比對借款人、存款人的紀錄與金融市場自己的帳;竄改任一邊都不守恆
+    const fm = s.financialMarket
+    expect(fail({ ...s, financialMarket: { ...fm, loanBalance: fm.loanBalance + 1 } })).toEqual([3])
+    expect(
+      fail({ ...s, financialMarket: { ...fm, depositBalance: fm.depositBalance + 1 } }),
+    ).toEqual([3])
     expect(
       fail({
         ...s,
@@ -524,7 +546,7 @@ describe('模擬 actor:守恆檢查', () => {
           'loan-firm': {
             line: 'loan-firm',
             kind: 'loan',
-            holder: '金融市場',
+            holder: '企業',
             principal: 1,
             rate: 0,
             term: 1,

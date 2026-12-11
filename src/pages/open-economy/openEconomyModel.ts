@@ -12,6 +12,9 @@ export type UnitName =
 
 export type UnitRole = '經濟主體' | '市場'
 
+/** 金融市場:每筆借貸的一端。 */
+export const FINANCIAL_MARKET = '金融市場' satisfies UnitName
+
 /** 經濟單位;endowment 為稟賦(貨幣量)。 */
 export interface EconomicUnit {
   name: UnitName
@@ -240,7 +243,7 @@ export type LendingKind = 'deposit' | 'loan'
 
 /**
  * 一筆未清的存款或借款。principal、rate、term 在存入或借出當下固定;
- * balance 為存款餘額或負債餘額;remainingCycles 為含本期在內還剩幾期(1 表示本期 ② 到期)。
+ * balance 為存款餘額或負債餘額;remainingCycles 為含本期在內還剩幾期(1 表示本期 ② 到期,0 表示已過期限)。
  * overdue:付不出全額即逾期,未付利息併入 balance,之後每期應付利息 + 全部餘額,直到還清。
  */
 export interface Lending {
@@ -263,25 +266,46 @@ export interface Lending {
 /** 未清的存款與借款,依借貸線;每個存款人、借款人同時最多一筆。 */
 export type Lendings = Partial<Record<LendingLineId, Lending>>
 
-/** 借貸線的種類與本金、利率參數。 */
-const LENDING_PARAMS: Record<
-  LendingLineId,
-  { kind: LendingKind; amount: ParamKey; rate: ParamKey }
-> = {
-  'deposit-household': { kind: 'deposit', amount: 'depositHousehold', rate: 'depositRate' },
-  'deposit-rest-of-world': { kind: 'deposit', amount: 'depositRestOfWorld', rate: 'depositRate' },
-  'loan-government': { kind: 'loan', amount: 'loanGovernment', rate: 'loanRate' },
-  'loan-firm': { kind: 'loan', amount: 'loanFirm', rate: 'loanRate' },
-  'loan-rest-of-world': { kind: 'loan', amount: 'loanRestOfWorld', rate: 'loanRate' },
+/** 存款、借款的名稱(紀錄、圓點標示、卡片明細共用)。 */
+export const LENDING_KIND_TEXT: Record<LendingKind, string> = { deposit: '存款', loan: '借款' }
+
+/** 存款人與借款人(spec §6):只有這些經濟單位能存款或借款。 */
+export const LENDING_HOLDERS: Record<LendingKind, readonly UnitName[]> = {
+  deposit: ['家戶', '世界其他地區'],
+  loan: ['政府', '企業', '世界其他地區'],
+}
+
+/**
+ * 借貸線的種類與存款人或借款人:錢流向金融市場為存款(存款人是 from)、
+ * 從金融市場流出為借款(借款人是 to);沒有經過金融市場時為 null。
+ */
+export function lendingRole(
+  line: Pick<Line, 'from' | 'to'>,
+): { kind: LendingKind; holder: UnitName } | null {
+  if (line.to === FINANCIAL_MARKET && line.from !== FINANCIAL_MARKET)
+    return { kind: 'deposit', holder: line.from }
+  if (line.from === FINANCIAL_MARKET && line.to !== FINANCIAL_MARKET)
+    return { kind: 'loan', holder: line.to }
+  return null
+}
+
+/** 借貸線的本金參數。 */
+const LENDING_AMOUNT_PARAM: Record<LendingLineId, ParamKey> = {
+  'deposit-household': 'depositHousehold',
+  'deposit-rest-of-world': 'depositRestOfWorld',
+  'loan-government': 'loanGovernment',
+  'loan-firm': 'loanFirm',
+  'loan-rest-of-world': 'loanRestOfWorld',
+}
+
+/** 存款、借款的利率參數。 */
+const LENDING_RATE_PARAM: Record<LendingKind, ParamKey> = {
+  deposit: 'depositRate',
+  loan: 'loanRate',
 }
 
 function isLendingLine(id: LineId): id is LendingLineId {
-  return id in LENDING_PARAMS
-}
-
-/** 存款人或借款人:存款線的 from、借款線的 to。 */
-function holderOf(line: Line): UnitName {
-  return LENDING_PARAMS[line.id as LendingLineId].kind === 'deposit' ? line.from : line.to
+  return id in LENDING_AMOUNT_PARAM
 }
 
 /**
@@ -299,48 +323,36 @@ export function amountDue(lending: Lending): { interest: number; principal: numb
  * 本期 ② 實際付出的利息與本金:先付利息再還本金,付款方(線的 to)的錢不夠時付到 0。
  * 沒有未清的這一筆時皆為 0。
  */
-export function repayment(
-  sim: SimState,
-  line: LendingLineId,
-): { interest: number; principal: number } {
-  const lending = sim.lendings[line]
+export function repayment(sim: SimState, line: Line): { interest: number; principal: number } {
+  const lending = isLendingLine(line.id) ? sim.lendings[line.id] : undefined
   if (!lending) return { interest: 0, principal: 0 }
   const due = amountDue(lending)
-  const cash = sim.money[lineById(line).to]
+  const cash = sim.money[line.to]
   const interest = Math.min(due.interest, cash)
   return { interest, principal: Math.min(due.principal, cash - interest) }
 }
 
-/** 某經濟單位目前未清的存款與借款(經濟單位卡片、徽章讀這裡)。 */
-export function lendingsOf(lendings: Lendings, unit: UnitName): Lending[] {
-  return Object.values(lendings).filter((l) => l.holder === unit)
+/** 徽章上一種借貸的餘額合計與是否含逾期的一筆(逾期項目紅字)。 */
+export interface BadgeItem {
+  balance: number
+  overdue: boolean
 }
 
-/** 徽章上屬於某經濟單位的借貸:金融市場為全部,其餘為自己是存款人或借款人的。 */
-function badgeLendings(lendings: Lendings, unit: UnitName): Lending[] {
+/**
+ * 某經濟單位徽章上的負債(放款)與存款:金融市場為全部借貸,
+ * 其餘為自己是存款人或借款人的。
+ */
+export function badgeOf(lendings: Lendings, unit: UnitName): Record<LendingKind, BadgeItem> {
   const all = Object.values(lendings)
-  return unit === '金融市場' ? all : all.filter((l) => l.holder === unit)
-}
-
-/** 徽章用的餘額合計:負債(借款人)、存款(存款人);金融市場為放款與存款餘額總和。 */
-export function lendingTotals(
-  lendings: Lendings,
-  unit: UnitName,
-): { loan: number; deposit: number } {
-  const mine = badgeLendings(lendings, unit)
-  const sum = (kind: LendingKind) =>
-    mine.filter((l) => l.kind === kind).reduce((a, l) => a + l.balance, 0)
-  return { loan: sum('loan'), deposit: sum('deposit') }
-}
-
-/** 徽章上的負債(放款)、存款是否含逾期的一筆(逾期項目紅字)。 */
-export function lendingOverdue(
-  lendings: Lendings,
-  unit: UnitName,
-): Record<LendingKind, boolean> {
-  const mine = badgeLendings(lendings, unit)
-  const any = (kind: LendingKind) => mine.some((l) => l.kind === kind && l.overdue)
-  return { loan: any('loan'), deposit: any('deposit') }
+  const mine = unit === FINANCIAL_MARKET ? all : all.filter((l) => l.holder === unit)
+  const item = (kind: LendingKind): BadgeItem => {
+    const ofKind = mine.filter((l) => l.kind === kind)
+    return {
+      balance: ofKind.reduce((a, l) => a + l.balance, 0),
+      overdue: ofKind.some((l) => l.overdue),
+    }
+  }
+  return { loan: item('loan'), deposit: item('deposit') }
 }
 
 export const LOG_LIMIT = 8
@@ -357,8 +369,31 @@ export interface SimState {
   nextLogId: number
   /** 未清的存款與借款,依借貸線;每個存款人、借款人同時最多一筆。 */
   lendings: Lendings
-  /** 金融市場在借貸上的累計收到(存款、借款人還本付息)與累計付出(放款、付存款人)。 */
-  financialMarket: { received: number; paid: number }
+  financialMarket: FinancialMarketLedger
+}
+
+/**
+ * 金融市場自己的帳:借貸上的累計收到(存款、借款人還本付息)與累計付出(放款、付存款人),
+ * 以及放款餘額、存款餘額(借出或存入時增加、還本時減少、逾期未付利息併入時增加)。
+ */
+export interface FinancialMarketLedger {
+  received: number
+  paid: number
+  loanBalance: number
+  depositBalance: number
+}
+
+const LEDGER_BALANCE: Record<LendingKind, 'loanBalance' | 'depositBalance'> = {
+  loan: 'loanBalance',
+  deposit: 'depositBalance',
+}
+
+/** 金融市場的放款或存款餘額增減 delta。 */
+function adjustLedger(sim: SimState, kind: LendingKind, delta: number): SimState {
+  if (delta === 0) return sim
+  const key = LEDGER_BALANCE[kind]
+  const fm = sim.financialMarket
+  return { ...sim, financialMarket: { ...fm, [key]: fm[key] + delta } }
 }
 
 export function initialMoney(): Money {
@@ -374,7 +409,7 @@ export function initialSim(): SimState {
     log: [],
     nextLogId: 1,
     lendings: {},
-    financialMarket: { received: 0, paid: 0 },
+    financialMarket: { received: 0, paid: 0, loanBalance: 0, depositBalance: 0 },
   }
 }
 
@@ -404,47 +439,65 @@ interface Transfer {
 
 /** 結算全域第 slotNo 個時段(0 起算),回傳新狀態。 */
 function settleSlot(sim: SimState, slotNo: number, params: Params): SimState {
-  const slotIndex = slotNo % SLOTS_PER_CYCLE
-  const slot = SLOTS[slotIndex]
-  const cycle = cycleOf(slotNo * SLOT_MS)
-  const line = lineById(slot.line)
-  let next: SimState = { ...sim, settledSlots: slotNo + 1 }
+  const slot = SLOTS[slotNo % SLOTS_PER_CYCLE]
+  const next: SimState = { ...sim, settledSlots: slotNo + 1 }
+  return settleFlow(next, slot.phase, lineById(slot.line), params, cycleOf(slotNo * SLOT_MS))
+}
 
-  if (slot.phase === 'pay') {
-    const amount = slotAmount(sim, slotIndex, params)
-    return transfer(next, line.id, cycle, { kind: 'payment', from: line.from, to: line.to, amount })
+/** 結算一筆錢流的函式;模型檢查以它驗證每筆兩端的增減相加為 0。 */
+export type SettleFlow = (sim: SimState, phase: Phase, line: Line, params: Params) => SimState
+
+/**
+ * 結算一條線在某個階段的一筆:支付、① 借貸或 ② 還款,回傳新狀態。
+ * cycle 為紀錄上的週期(預設為目前週期)。
+ */
+export function settleFlow(
+  sim: SimState,
+  phase: Phase,
+  line: Line,
+  params: Params,
+  cycle: number = cycleOf(sim.timeMs),
+): SimState {
+  const amount = flowAmount(sim, phase, line, params)
+  if (phase === 'pay') {
+    return transfer(sim, line.id, cycle, { kind: 'payment', from: line.from, to: line.to, amount })
   }
 
-  if (!isLendingLine(line.id)) return next
+  const role = lendingRole(line)
+  if (!isLendingLine(line.id) || !role) return sim
   const lineId = line.id
-  const spec = LENDING_PARAMS[lineId]
 
-  if (slot.phase === 'lend') {
-    const amount = slotAmount(sim, slotIndex, params)
-    if (amount === 0) return next
+  if (phase === 'lend') {
+    if (amount === 0) return sim
     const lending: Lending = {
       line: lineId,
-      kind: spec.kind,
-      holder: holderOf(line),
+      kind: role.kind,
+      holder: role.holder,
       principal: amount,
-      rate: params[spec.rate],
+      rate: params[LENDING_RATE_PARAM[role.kind]],
       term: params.term,
       remainingCycles: params.term,
       balance: amount,
       overdue: false,
       startCycle: cycle,
     }
-    next = { ...next, lendings: { ...next.lendings, [lineId]: lending } }
-    return transfer(next, lineId, cycle, { kind: spec.kind, from: line.from, to: line.to, amount })
+    const lendings = { ...sim.lendings, [lineId]: lending }
+    const next = adjustLedger({ ...sim, lendings }, role.kind, amount)
+    return transfer(next, lineId, cycle, { kind: role.kind, from: line.from, to: line.to, amount })
   }
 
   // ② 還款:錢沿線反向;先付利息再還本金
   const lending = sim.lendings[lineId]
-  if (!lending) return next
-  const { interest, principal } = repayment(sim, lineId)
+  if (!lending) return sim
+  const { interest, principal } = repayment(sim, line)
   const payer = line.to
   const payee = line.from
-  next = transfer(next, lineId, cycle, { kind: 'interest', from: payer, to: payee, amount: interest })
+  let next = transfer(sim, lineId, cycle, {
+    kind: 'interest',
+    from: payer,
+    to: payee,
+    amount: interest,
+  })
   next = transfer(next, lineId, cycle, {
     kind: 'principal',
     from: payer,
@@ -471,10 +524,10 @@ function settleSlot(sim: SimState, slotNo: number, params: Params): SimState {
     lendings[lineId] = {
       ...lending,
       balance,
-      remainingCycles: Math.max(1, lending.remainingCycles - 1),
+      remainingCycles: Math.max(0, lending.remainingCycles - 1),
       overdue: lending.overdue || shortfall > 0,
     }
-  return { ...next, lendings }
+  return adjustLedger({ ...next, lendings }, lending.kind, balance - lending.balance)
 }
 
 /** 把一筆紀錄放到最近紀錄最上面(最多 LOG_LIMIT 筆)。 */
@@ -494,8 +547,9 @@ function transfer(sim: SimState, line: LineId, cycle: number, t: Transfer): SimS
   money[t.to] += t.amount
   const fm = sim.financialMarket
   const financialMarket = {
-    received: fm.received + (t.to === '金融市場' ? t.amount : 0),
-    paid: fm.paid + (t.from === '金融市場' ? t.amount : 0),
+    ...fm,
+    received: fm.received + (t.to === FINANCIAL_MARKET ? t.amount : 0),
+    paid: fm.paid + (t.from === FINANCIAL_MARKET ? t.amount : 0),
   }
   return appendLog({ ...sim, money, financialMarket }, { cycle, line, ...t })
 }
@@ -518,27 +572,30 @@ export function lineById(id: LineId): Line {
   return line
 }
 
-/**
- * 第 slotIndex 個時段(週期內,0 起算)在目前狀態下會結算的金額。
- * 支付:min(參數或市場手上的全部, 付款方貨幣量)。
- */
+/** 第 slotIndex 個時段(週期內,0 起算)在目前狀態下會結算的金額。 */
 export function slotAmount(sim: SimState, slotIndex: number, params: Params): number {
   const slot = SLOTS[slotIndex]
-  const line = lineById(slot.line)
-  if (slot.phase !== 'pay') {
-    if (!isLendingLine(line.id)) return 0
-    const lending = sim.lendings[line.id]
-    if (slot.phase === 'lend') {
-      // 已有未清的同一筆時不再存入或借出
-      if (lending) return 0
-      return Math.max(0, Math.min(params[LENDING_PARAMS[line.id].amount], sim.money[line.from]))
-    }
-    const { interest, principal } = repayment(sim, line.id)
-    return interest + principal
+  return flowAmount(sim, slot.phase, lineById(slot.line), params)
+}
+
+/**
+ * 一條線在某個階段、目前狀態下會結算的金額。
+ * 支付:min(參數或市場手上的全部, 付款方貨幣量);① 借貸:min(本金參數, 出借方貨幣量),
+ * 已有未清的同一筆時為 0;② 還款:實際付出的利息 + 本金。
+ */
+function flowAmount(sim: SimState, phase: Phase, line: Line, params: Params): number {
+  if (phase === 'pay') {
+    const key = PAYMENT_PARAM[line.id]
+    const wanted = key ? params[key] : sim.money[line.from]
+    return Math.max(0, Math.min(wanted, sim.money[line.from]))
   }
-  const key = PAYMENT_PARAM[line.id]
-  const wanted = key ? params[key] : sim.money[line.from]
-  return Math.max(0, Math.min(wanted, sim.money[line.from]))
+  if (!isLendingLine(line.id)) return 0
+  if (phase === 'lend') {
+    if (sim.lendings[line.id]) return 0
+    return Math.max(0, Math.min(params[LENDING_AMOUNT_PARAM[line.id]], sim.money[line.from]))
+  }
+  const { interest, principal } = repayment(sim, line)
+  return interest + principal
 }
 
 // ── 圖面:時段進度與圓點 ─────────────────────────────────────────
@@ -600,13 +657,13 @@ function flowLabels(
   slot: Slot,
   amount: number,
 ): { label: string | null; coinLabel: string | null } {
-  const line = slot.line
-  if (slot.phase === 'pay' || !isLendingLine(line)) {
-    return { label: `${lineById(line).name} ${amount}`, coinLabel: null }
+  const line = lineById(slot.line)
+  const role = lendingRole(line)
+  if (slot.phase === 'pay' || !role) {
+    return { label: `${line.name} ${amount}`, coinLabel: null }
   }
   if (slot.phase === 'lend') {
-    const kind = LENDING_PARAMS[line].kind === 'deposit' ? '存款' : '借款'
-    return { label: `${kind} ${amount}`, coinLabel: null }
+    return { label: `${LENDING_KIND_TEXT[role.kind]} ${amount}`, coinLabel: null }
   }
   const { interest, principal } = repayment(sim, line)
   return {
@@ -647,14 +704,14 @@ export function conservation(
   sim: Pick<SimState, 'money' | 'lendings' | 'financialMarket'>,
 ): CheckResult[] {
   const total = Object.values(sim.money).reduce((a, b) => a + b, 0)
-  const fmEndowment = UNITS.find((u) => u.name === '金融市場')?.endowment ?? 0
+  const fmEndowment = UNITS.find((u) => u.name === FINANCIAL_MARKET)?.endowment ?? 0
   const { received, paid } = sim.financialMarket
-  const fmGain = sim.money['金融市場'] - fmEndowment
-  const fm = lendingTotals(sim.lendings, '金融市場')
-  const holders = UNITS.filter((u) => u.name !== '金融市場').map((u) =>
-    lendingTotals(sim.lendings, u.name),
+  const fmGain = sim.money[FINANCIAL_MARKET] - fmEndowment
+  const fm = { loan: sim.financialMarket.loanBalance, deposit: sim.financialMarket.depositBalance }
+  const holders = UNITS.filter((u) => u.name !== FINANCIAL_MARKET).map((u) =>
+    badgeOf(sim.lendings, u.name),
   )
-  const sum = (k: 'loan' | 'deposit') => holders.reduce((a, t) => a + t[k], 0)
+  const sum = (k: LendingKind) => holders.reduce((a, b) => a + b[k].balance, 0)
   return [
     {
       ok: total === MONEY_BASELINE,

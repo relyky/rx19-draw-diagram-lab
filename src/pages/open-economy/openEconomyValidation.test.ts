@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PARAMS, OPEN_ECONOMY_MODEL, type OpenEconomyModel, type Params } from './openEconomyModel'
+import {
+  DEFAULT_PARAMS,
+  OPEN_ECONOMY_MODEL,
+  settleFlow,
+  type OpenEconomyModel,
+  type Params,
+  type SettleFlow,
+} from './openEconomyModel'
 import { validateModel } from './openEconomyValidation'
 
 const DIAGRAM_LINE_IDS = [
@@ -37,8 +44,9 @@ function failedItems(
   model: OpenEconomyModel = OPEN_ECONOMY_MODEL,
   lineIds: readonly string[] = DIAGRAM_LINE_IDS,
   params: Params = DEFAULT_PARAMS,
+  settle?: SettleFlow,
 ): number[] {
-  return validateModel(model, lineIds, params)
+  return validateModel(model, lineIds, params, settle)
     .map((r, i) => (r.ok ? 0 : i + 1))
     .filter((n) => n > 0)
 }
@@ -100,6 +108,42 @@ describe('模型檢查', () => {
   })
 
   describe('3. 每筆支付、借貸兩端的貨幣量增減相加為 0', () => {
+    /** 以實際的結算規則結算,再對指定的線竄改結果。 */
+    const faulty =
+      (lineId: string, phase: string, tamper: (m: Record<string, number>) => void): SettleFlow =>
+      (sim, p, line, params) => {
+        const next = settleFlow(sim, p, line, params)
+        if (line.id !== lineId || p !== phase) return next
+        const money = { ...next.money }
+        tamper(money)
+        return { ...next, money }
+      }
+    const failedWith = (settle: SettleFlow) =>
+      failedItems(OPEN_ECONOMY_MODEL, DIAGRAM_LINE_IDS, DEFAULT_PARAMS, settle)
+
+    it('✓ 以實際結算規則結算每筆支付、① 借貸與 ② 還款', () => {
+      expect(failedWith(settleFlow)).toEqual([])
+    })
+
+    it('✗ 支付只加給收款方、沒扣付款方', () => {
+      expect(failedWith(faulty('tax', 'pay', (m) => (m.家戶 += 6)))).toEqual([3])
+    })
+
+    it('✗ ① 借出時金融市場多扣一元', () => {
+      expect(failedWith(faulty('loan-firm', 'lend', (m) => (m.金融市場 -= 1)))).toEqual([3])
+    })
+
+    it('✗ ② 還款時錢流到第三個經濟單位(兩端相加為 0,但動到其他單位)', () => {
+      expect(
+        failedWith(
+          faulty('deposit-household', 'repay', (m) => {
+            m.世界其他地區 -= 1
+            m.企業 += 1
+          }),
+        ),
+      ).toEqual([3])
+    })
+
     it('✗ 付款方與收款方是同一個經濟單位', () => {
       const model = clone()
       model.lines = model.lines.map((l) => (l.id === 'tax' ? { ...l, to: '家戶' } : l))
