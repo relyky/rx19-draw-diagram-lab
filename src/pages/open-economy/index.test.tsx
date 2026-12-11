@@ -282,7 +282,7 @@ describe('OpenEconomyPage 模擬參數卡片', () => {
     render(<OpenEconomyPage />)
     fireEvent.change(param('工資'), { target: { value: '51' } })
     tick(6 * 400)
-    expect(logItems()).toEqual(['第 1 週期 工資(企業) 10(企業 → 生產要素市場)'])
+    expect(logItems()[0]).toBe('第 1 週期 工資(企業) 10(企業 → 生產要素市場)')
   })
 
   it('改支付金額後,下一次該筆支付採用新值', () => {
@@ -346,8 +346,55 @@ describe('OpenEconomyPage 經濟單位卡片', () => {
     const tick = stubFrames()
     render(<OpenEconomyPage />)
     tick(6 * 400)
+    // 企業 30 + 借款 20 − 工資 10
     const firm = cardUnit('企業')
-    expect(within(firm).getByText('貨幣量 20')).toBeInTheDocument()
+    expect(within(firm).getByText('貨幣量 40')).toBeInTheDocument()
     expect(within(firm).getByText('稟賦 30')).toBeInTheDocument()
+  })
+})
+
+describe('OpenEconomyPage 借貸', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('經濟單位卡片顯示存款與借款明細:本金、利率、剩餘週期、餘額、是否逾期', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    fireEvent.change(param('期限 T(週期)'), { target: { value: '3' } })
+    expect(within(cardUnit('政府')).queryByText(/借款:/)).toBeNull()
+    tick(5 * 400)
+    expect(
+      within(cardUnit('政府')).getByText('借款:本金 10、利率 10%、剩餘 3 週期、餘額 10'),
+    ).toBeInTheDocument()
+    expect(
+      within(cardUnit('家戶')).getByText('存款:本金 20、利率 5%、剩餘 3 週期、餘額 20'),
+    ).toBeInTheDocument()
+    const row = within(cardUnit('世界其他地區'))
+    expect(row.getByText('借款:本金 10、利率 10%、剩餘 3 週期、餘額 10')).toBeInTheDocument()
+    expect(row.getByText('存款:本金 10、利率 5%、剩餘 3 週期、餘額 10')).toBeInTheDocument()
+    expect(within(cardUnit('金融市場')).queryByText(/本金/)).toBeNull()
+    tick(15 * 400)
+    expect(
+      within(cardUnit('政府')).getByText('借款:本金 10、利率 10%、剩餘 2 週期、餘額 10'),
+    ).toBeInTheDocument()
+  })
+
+  it('借出後改借款利率與期限,不影響該筆;下一筆才採用', () => {
+    const tick = stubFrames()
+    render(<OpenEconomyPage />)
+    tick(5 * 400)
+    fireEvent.change(param('借款利率(%)'), { target: { value: '50' } })
+    fireEvent.change(param('期限 T(週期)'), { target: { value: '2' } })
+    tick(11 * 400)
+    // 政府借 10:仍是 10% 利息 1,T = 1 同週期還本
+    expect(logItems().slice(0, 2)).toEqual([
+      '第 1 週期 還本 10(政府 → 金融市場)',
+      '第 1 週期 付息 1(政府 → 金融市場)',
+    ])
+    tick(7 * 400)
+    expect(
+      within(cardUnit('政府')).getByText('借款:本金 10、利率 50%、剩餘 2 週期、餘額 10'),
+    ).toBeInTheDocument()
   })
 })

@@ -29,7 +29,7 @@ import {
   type UnitName,
 } from './openEconomyModel'
 import { ParamsCard } from './ParamsCard'
-import { UnitsCard } from './UnitsCard'
+import { UnitsCard, type LendingViews } from './UnitsCard'
 import './index.css'
 
 function PlaceholderCard({ id, title }: { id: string; title: string }) {
@@ -69,6 +69,19 @@ const LENDING_BADGE: Partial<Record<UnitName, (t: { loan: number; deposit: numbe
     世界其他地區: (t) => `負債 ${t.loan} · 存款 ${t.deposit}`,
     金融市場: (t) => `放款 ${t.loan} · 存款 ${t.deposit}`,
   }
+
+/** 借貸狀態轉成經濟單位卡片的明細(依存款人或借款人分組)。 */
+function lendingViews(lendings: Lendings): LendingViews {
+  const views: LendingViews = {}
+  for (const l of Object.values(lendings)) {
+    const { kind, principal, rate, remainingCycles, balance, overdue } = l
+    views[l.holder] = [
+      ...(views[l.holder] ?? []),
+      { kind, principal, rate, remainingCycles, balance, overdue },
+    ]
+  }
+  return views
+}
 
 function lendingBadge(lendings: Lendings, unit: UnitName): string | null {
   const format = LENDING_BADGE[unit]
@@ -352,7 +365,7 @@ function OpenEconomyPage() {
           params={params}
           onChange={(key, value) => actor.send({ type: 'SET_PARAM', key, value })}
         />
-        <UnitsCard money={money} />
+        <UnitsCard money={money} lending={lendingViews(lendings)} />
         <section className="oe-card" aria-labelledby="oe-log-heading">
           <h2 id="oe-log-heading">最近紀錄</h2>
           {log.length === 0 ? (
