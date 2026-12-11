@@ -109,6 +109,10 @@
   color: var(--cf-sub);
 }
 
+.cf-stall {
+  color: var(--cf-bad);
+}
+
 .cf-diagram {
   width: 100%;
   height: auto;
@@ -148,6 +152,19 @@
   fill: #c93b2b;
   stroke: #611911;
   stroke-width: 1.5;
+}
+.cf-dot-qty {
+  font-size: 11px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3;
+}
+.cf-dot-qty-real {
+  fill: #6e630b;
+}
+.cf-dot-qty-money {
+  fill: #611911;
 }
 
 .cf-diagram-unit {
@@ -284,11 +301,11 @@
   color: var(--cf-sub);
 }
 
-.cf-ratios {
+.cf-params {
   display: grid;
   gap: 8px;
 }
-.cf-ratio {
+.cf-param {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -296,7 +313,7 @@
   font-size: 13px;
   color: var(--cf-ink);
 }
-.cf-ratio input {
+.cf-param input {
   width: 4.5em;
   padding: 4px 6px;
   font: inherit;
