@@ -36,6 +36,15 @@ describe('App 路由', () => {
     expect(screen.getByRole('heading', { name: '經濟循環流量模型' })).toBeInTheDocument()
   })
 
+  it('導覽列 Simple Economy 連結可進入簡化模型頁', async () => {
+    const user = userEvent.setup()
+    window.location.hash = '#/'
+    render(<App />)
+    await user.click(screen.getByRole('link', { name: 'Simple Economy' }))
+    expect(window.location.hash).toBe('#/simple-economy')
+    expect(screen.getByRole('heading', { name: '經濟循環模擬｜簡化模型' })).toBeInTheDocument()
+  })
+
   it('導覽列 Transfer Line 連結可進入移轉線頁', async () => {
     const user = userEvent.setup()
     window.location.hash = '#/'

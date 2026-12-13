@@ -1,0 +1,354 @@
+/* Simple Economy 頁面樣式:所有選擇器皆限定於 .se-page,不影響其他頁面。 */
+
+.se-page {
+  --se-bg: #f5f4ef;
+  --se-card: #ffffff;
+  --se-line: #e3e0d6;
+  --se-btn-line: #d6d2c6;
+  --se-ink: #141414;
+  --se-body: #3a3a3a;
+  --se-sub: #6b6b6b;
+  --se-axis: #5f5f5f;
+  --se-goods: #a63a2a;
+  --se-labor: #2f6fb0;
+  --se-money: #b59410;
+  --se-pick: #fff1c9;
+
+  color-scheme: light;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--se-bg);
+  color: var(--se-ink);
+  font-family: 'Noto Sans TC', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-align: left;
+}
+.se-page *,
+.se-page *::before,
+.se-page *::after {
+  box-sizing: border-box;
+}
+
+.se-page h1,
+.se-page h2,
+.se-page h3 {
+  font-family: inherit;
+  letter-spacing: normal;
+  color: var(--se-ink);
+  font-weight: 700;
+}
+.se-page p {
+  margin: 0;
+}
+
+.se-sub {
+  font-size: 13px;
+  color: var(--se-sub);
+}
+
+/* 頁首 */
+.se-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 20px 32px;
+  background: var(--se-card);
+  border-bottom: 1px solid var(--se-line);
+}
+.se-header h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.3;
+}
+.se-header .se-sub {
+  margin-top: 4px;
+  font-size: 14px;
+}
+.se-hint {
+  font-size: 13px;
+  color: var(--se-sub);
+}
+
+/* 版面 */
+.se-body {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.se-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 32px;
+}
+.se-card {
+  background: var(--se-card);
+  border: 1px solid var(--se-line);
+  border-radius: 14px;
+  padding: 24px;
+}
+.se-aside {
+  flex: 0 1 360px;
+  min-width: 280px;
+  padding: 32px 28px;
+  background: var(--se-card);
+  border-left: 1px solid var(--se-line);
+  overflow: auto;
+}
+
+/* 控制列 */
+.se-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.se-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.se-speed {
+  gap: 6px;
+}
+.se-speed .se-sub {
+  margin-right: 4px;
+}
+.se-btn {
+  padding: 8px 14px;
+  border: 1px solid var(--se-btn-line);
+  border-radius: 8px;
+  background: var(--se-card);
+  color: var(--se-ink);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.se-btn-primary {
+  min-width: 88px;
+  padding: 8px 16px;
+  border-color: var(--se-ink);
+  background: var(--se-ink);
+  color: #ffffff;
+}
+.se-btn-speed {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.se-btn-speed[aria-pressed='true'] {
+  background: var(--se-ink);
+  color: #ffffff;
+}
+
+/* 圖面 */
+.se-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.se-diagram text {
+  font-family: 'Noto Sans TC', system-ui, sans-serif;
+}
+.se-legend text,
+.se-flow-label,
+.se-node-sub {
+  fill: var(--se-axis);
+  font-size: 10.5px;
+}
+.se-legend line {
+  stroke-width: 2.6;
+}
+
+.se-stroke-goods {
+  stroke: var(--se-goods);
+}
+.se-stroke-labor {
+  stroke: var(--se-labor);
+}
+.se-stroke-money {
+  stroke: var(--se-money);
+  stroke-dasharray: 6 4;
+}
+
+.se-flow {
+  cursor: pointer;
+}
+.se-flow:focus {
+  outline: none;
+}
+.se-flow .se-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+}
+.se-flow .se-line {
+  fill: none;
+  stroke-width: 2.6;
+}
+.se-flow.se-money .se-line {
+  stroke-width: 2.4;
+}
+.se-flow.is-selected .se-line {
+  stroke-width: 4.2;
+}
+.se-flow.se-money.is-selected .se-line {
+  stroke-width: 4;
+}
+.se-flow.is-dimmed {
+  opacity: 0.3;
+}
+.se-flow.se-goods .se-arrow {
+  fill: var(--se-goods);
+}
+.se-flow.se-labor .se-arrow {
+  fill: var(--se-labor);
+}
+.se-flow.se-money .se-arrow {
+  fill: var(--se-money);
+}
+.se-flow:focus-visible .se-line {
+  stroke-width: 4.2;
+}
+
+.se-token {
+  pointer-events: none;
+  stroke: #ffffff;
+  stroke-width: 1;
+}
+.se-token.se-money {
+  fill: var(--se-money);
+}
+.se-token.se-goods {
+  fill: var(--se-goods);
+}
+.se-token.se-labor {
+  fill: var(--se-labor);
+}
+
+.se-node {
+  cursor: pointer;
+}
+.se-node:focus {
+  outline: none;
+}
+.se-node rect {
+  fill: var(--se-card);
+  stroke: var(--se-ink);
+  stroke-width: 1.4;
+}
+.se-node.is-selected rect {
+  fill: var(--se-pick);
+  stroke: var(--se-money);
+}
+.se-node:focus-visible rect {
+  stroke-width: 2.6;
+}
+.se-node-title {
+  fill: var(--se-ink);
+  font-weight: 700;
+}
+.se-footnote {
+  margin-top: 12px;
+}
+
+/* 資訊面板 */
+.se-kicker {
+  font-size: 13px;
+  color: var(--se-sub);
+}
+.se-kicker-gap {
+  margin-top: 24px;
+}
+.se-aside h2 {
+  margin: 6px 0 12px;
+  font-size: 20px;
+  line-height: 1.3;
+}
+.se-aside h2.se-detail-title {
+  margin: 6px 0 4px;
+  font-size: 22px;
+}
+.se-aside .se-detail-title + .se-sub {
+  font-size: 14px;
+}
+.se-desc {
+  margin: 0 0 20px;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--se-body);
+}
+.se-page .se-desc-gap {
+  margin: 16px 0 20px;
+}
+
+.se-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.se-stats > div {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--se-bg);
+}
+.se-stats b {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+}
+.se-stats span {
+  font-size: 13px;
+  color: var(--se-sub);
+}
+
+.se-section {
+  padding: 16px 0;
+  border-top: 1px solid var(--se-line);
+}
+.se-section h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.se-section p {
+  padding: 8px 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.se-section p .se-sub {
+  font-size: 14px;
+}
+
+.se-kv {
+  margin: 0;
+}
+.se-kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  font-size: 14px;
+}
+.se-kv dt {
+  flex: 0 0 auto;
+  color: var(--se-sub);
+}
+.se-kv dd {
+  margin: 0;
+  text-align: right;
+}
+.se-kv-lined {
+  border-top: 1px solid var(--se-line);
+}
+.se-kv-lined > div {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--se-line);
+}
