@@ -352,3 +352,133 @@
   padding: 12px 0;
   border-bottom: 1px solid var(--se-line);
 }
+
+/* 數量模擬 */
+.se-page {
+  --se-up: #1f7a3a;
+  --se-down: #b3261e;
+}
+.se-up {
+  color: var(--se-up);
+  font-weight: 700;
+}
+.se-down {
+  color: var(--se-down);
+  font-weight: 700;
+}
+.se-card-gap {
+  margin-top: 24px;
+}
+.se-page h2.se-card-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.se-card-title + .se-sub {
+  margin-bottom: 12px;
+}
+.se-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.se-alert {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--se-down);
+  border-radius: 8px;
+  background: #fdecea;
+  color: var(--se-down);
+  font-weight: 700;
+}
+
+.se-status dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.se-status dl > div,
+.se-node-state {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--se-bg);
+}
+.se-status dt,
+.se-node-state dt {
+  font-size: 12px;
+  color: var(--se-sub);
+}
+.se-status dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.se-nodes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.se-page .se-node-state h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.se-node-state dl {
+  margin: 0;
+}
+.se-node-state dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+.se-node-state dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.se-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.se-table th,
+.se-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--se-line);
+  text-align: right;
+}
+.se-table th[scope='row'],
+.se-table thead th:first-child {
+  text-align: left;
+  font-weight: 400;
+}
+.se-table thead th {
+  color: var(--se-sub);
+  font-size: 13px;
+}
+.se-table-current {
+  background: var(--se-pick);
+}
+
+.se-params {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 16px;
+}
+.se-params label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--se-sub);
+}
+.se-params input {
+  padding: 6px 8px;
+  border: 1px solid var(--se-btn-line);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--se-ink);
+  background: var(--se-card);
+}

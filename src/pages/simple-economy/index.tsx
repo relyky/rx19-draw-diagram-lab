@@ -1,5 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import { useMachine } from '@xstate/react'
+import { SPEEDS, pageMachine } from './pageMachine'
+import type { PageEvent } from './pageMachine'
+import {
+  DEFAULT_PARAMS,
+  currentCycleIndex,
+  formatTime,
+  moneySupply,
+  postedPrice,
+  stepCycle,
+  timeOf,
+} from './simulation'
+import type { SimParams, SimState } from './simulation'
 import {
   DETAILS,
   FLOWS,
@@ -12,33 +25,209 @@ import {
 import type { FlowKind, ItemId, Token } from './simpleEconomyDiagram'
 import './index.css'
 
-const SPEEDS = [0.5, 1, 2] as const
-type Speed = (typeof SPEEDS)[number]
-
 const FOOTNOTE = '圓點＝貨幣　方塊＝商品　菱形＝勞動力　｜　點選空白處可回到全圖資訊'
 
 /** 分頁切回來時,單一畫格最多推進的毫秒數。 */
 const MAX_FRAME_MS = 100
 
-function useElapsed(playing: boolean, speed: Speed): number {
-  const [elapsed, setElapsed] = useState(0)
-  const live = useRef({ playing, speed })
-  live.current = { playing, speed }
-
+/** 以 requestAnimationFrame 送出 TICK;暫停與死亡由狀態機忽略。 */
+function useClock(send: (e: PageEvent) => void) {
   useEffect(() => {
     let last: number | null = null
     let raf = requestAnimationFrame(function step(ts: number) {
-      if (last !== null && live.current.playing) {
-        const dt = Math.min(ts - last, MAX_FRAME_MS)
-        setElapsed((e) => e + dt * live.current.speed)
-      }
+      if (last !== null) send({ type: 'TICK', dt: Math.min(ts - last, MAX_FRAME_MS) })
       last = ts
       raf = requestAnimationFrame(step)
     })
     return () => cancelAnimationFrame(raf)
-  }, [])
+  }, [send])
+}
 
-  return elapsed
+/** 與上一週期比較:上升綠、下降紅、不變原色。 */
+function trend(now: number, before: number): string {
+  if (now > before) return 'se-up'
+  if (now < before) return 'se-down'
+  return ''
+}
+
+function priceOf(money: number, stock: number): number {
+  return stock > 0 ? Number(postedPrice(money, stock).toFixed(4)) : NaN
+}
+
+function formatPrice(p: number): string {
+  return Number.isFinite(p) ? p.toFixed(4) : '—'
+}
+
+/** 週期索引 → 「第 Y 年第 W 週」(不含季)。 */
+function formatYearWeek(cycleIndex: number): string {
+  const { year, week } = timeOf(cycleIndex)
+  return `第 ${year} 年第 ${week} 週`
+}
+
+interface Reading {
+  label: string
+  now: number
+  before: number
+  text?: string
+}
+
+function Readings({ items }: { items: readonly Reading[] }) {
+  return (
+    <>
+      {items.map((r) => (
+        <div key={r.label}>
+          <dt>{r.label}</dt>
+          <dd className={trend(r.now, r.before)}>{r.text ?? r.now}</dd>
+        </div>
+      ))}
+    </>
+  )
+}
+
+function StatusBar({ sim, prev }: { sim: SimState; prev: SimState }) {
+  const gp = priceOf(sim.goodsMarket.money, sim.goodsMarket.goods)
+  const gpPrev = priceOf(prev.goodsMarket.money, prev.goodsMarket.goods)
+  const lp = priceOf(sim.laborMarket.money, sim.laborMarket.labor)
+  const lpPrev = priceOf(prev.laborMarket.money, prev.laborMarket.labor)
+  return (
+    <section className="se-status" aria-label="即時狀態">
+      <dl>
+        <div>
+          <dt>時間</dt>
+          <dd>{formatTime(currentCycleIndex(sim))}</dd>
+        </div>
+        <Readings
+          items={[
+            { label: '商品牌價', now: gp, before: gpPrev, text: formatPrice(gp) },
+            { label: '勞動力牌價', now: lp, before: lpPrev, text: formatPrice(lp) },
+            { label: '貨幣總量', now: moneySupply(sim), before: moneySupply(prev) },
+          ]}
+        />
+      </dl>
+    </section>
+  )
+}
+
+function NodeStates({ sim, prev }: { sim: SimState; prev: SimState }) {
+  const nodes: { title: string; items: Reading[] }[] = [
+    {
+      title: '家戶',
+      items: [
+        { label: '體力', now: sim.hh.stamina, before: prev.hh.stamina },
+        { label: '商品', now: sim.hh.goods, before: prev.hh.goods },
+        { label: '貨幣', now: sim.hh.money, before: prev.hh.money },
+      ],
+    },
+    {
+      title: '企業',
+      items: [
+        { label: '貨幣', now: sim.firm.money, before: prev.firm.money },
+        { label: '勞動力', now: sim.firm.labor, before: prev.firm.labor },
+        { label: '商品', now: sim.firm.goods, before: prev.firm.goods },
+      ],
+    },
+    {
+      title: '商品市場',
+      items: [
+        { label: '商品', now: sim.goodsMarket.goods, before: prev.goodsMarket.goods },
+        { label: '貨幣', now: sim.goodsMarket.money, before: prev.goodsMarket.money },
+      ],
+    },
+    {
+      title: '勞動力市場',
+      items: [
+        { label: '勞動力', now: sim.laborMarket.labor, before: prev.laborMarket.labor },
+        { label: '貨幣', now: sim.laborMarket.money, before: prev.laborMarket.money },
+      ],
+    },
+  ]
+  return (
+    <div className="se-nodes">
+      {nodes.map((n) => (
+        <div key={n.title} role="group" aria-label={`${n.title}狀態`} className="se-node-state">
+          <h3>{n.title}</h3>
+          <dl>
+            <Readings items={n.items} />
+          </dl>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function StatsTable({ sim }: { sim: SimState }) {
+  const thisYear = timeOf(currentCycleIndex(sim)).year
+  return (
+    <table className="se-table" aria-label="GDP 與 GTV">
+      <thead>
+        <tr>
+          <th scope="col">年度</th>
+          <th scope="col">GDP</th>
+          <th scope="col">GTV</th>
+        </tr>
+      </thead>
+      <tbody>
+        {sim.stats.years.map((y) => (
+          <tr key={y.year}>
+            <th scope="row">第 {y.year} 年</th>
+            <td>{y.gdp}</td>
+            <td>{y.gtv}</td>
+          </tr>
+        ))}
+        <tr className="se-table-current">
+          <th scope="row">第 {thisYear} 年(今年累計)</th>
+          <td>{sim.stats.current.gdp}</td>
+          <td>{sim.stats.current.gtv}</td>
+        </tr>
+      </tbody>
+    </table>
+  )
+}
+
+const PARAM_FIELDS: readonly { key: keyof SimParams; label: string; min: number }[] = [
+  { key: 'maxStamina', label: '最大體力', min: 1 },
+  { key: 'sellThreshold', label: '賣體力門檻', min: 0 },
+  { key: 'goodsPerStamina', label: '商品消耗比', min: 1 },
+  { key: 'goodsPerLabor', label: '勞動力產出比', min: 0 },
+  { key: 'goodsMarketGoods', label: '商品市場初始商品', min: 0 },
+  { key: 'goodsMarketMoney', label: '商品市場初始貨幣', min: 0 },
+  { key: 'laborMarketLabor', label: '勞動力市場初始勞動力', min: 0 },
+  { key: 'laborMarketMoney', label: '勞動力市場初始貨幣', min: 0 },
+]
+
+type Draft = Record<keyof SimParams, string>
+
+function toDraft(p: SimParams): Draft {
+  return Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) as Draft
+}
+
+/** 草稿 → 參數:取整數並套用下限。 */
+function fromDraft(d: Draft): SimParams {
+  const out = { ...DEFAULT_PARAMS }
+  for (const f of PARAM_FIELDS) {
+    const n = Math.floor(Number(d[f.key]))
+    out[f.key] = Number.isFinite(n) ? Math.max(f.min, n) : DEFAULT_PARAMS[f.key]
+  }
+  return out
+}
+
+function ParamsForm({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => void }) {
+  return (
+    <div className="se-params">
+      {PARAM_FIELDS.map((f) => (
+        <label key={f.key}>
+          <span>{f.label}</span>
+          <input
+            type="number"
+            min={f.min}
+            step={1}
+            value={draft[f.key]}
+            onChange={(e) => onChange({ ...draft, [f.key]: e.target.value })}
+          />
+        </label>
+      ))}
+    </div>
+  )
 }
 
 function TokenMark({ token }: { token: Token }) {
@@ -115,9 +304,16 @@ function DetailPanel({ id, onBack }: { id: ItemId; onBack: () => void }) {
 
 function SimpleEconomyPage() {
   const [selected, setSelected] = useState<ItemId | null>(null)
-  const [playing, setPlaying] = useState(true)
-  const [speed, setSpeed] = useState<Speed>(1)
-  const elapsed = useElapsed(playing, speed)
+  const [draft, setDraft] = useState<Draft>(() => toDraft(DEFAULT_PARAMS))
+  const [snapshot, send] = useMachine(pageMachine)
+  useClock(send)
+
+  const { sim, prev, params, elapsed, speed } = snapshot.context
+  const playing = snapshot.matches('running')
+  const dead = snapshot.matches('dead')
+  // 動畫只畫本週期將發起的交易;帳目仍由狀態機在週期結束時結算
+  const pending = useMemo(() => stepCycle(sim, params), [sim, params])
+  const tokens = dead ? [] : tokensAt(elapsed, pending.trades)
 
   const pick = (id: ItemId) => ({
     onClick: (e: MouseEvent) => {
@@ -149,10 +345,22 @@ function SimpleEconomyPage() {
           <div className="se-card">
             <div className="se-toolbar">
               <div className="se-toolbar-group">
-                <button type="button" className="se-btn se-btn-primary" onClick={() => setPlaying((p) => !p)}>
+                <button
+                  type="button"
+                  className="se-btn se-btn-primary"
+                  disabled={dead}
+                  onClick={() => send({ type: 'TOGGLE' })}
+                >
                   {playing ? '暫停' : '播放'}
                 </button>
-                <span className="se-sub">{playing ? '模擬進行中' : '已暫停'}</span>
+                <button
+                  type="button"
+                  className="se-btn"
+                  onClick={() => send({ type: 'RESTART', params: fromDraft(draft) })}
+                >
+                  重新開始
+                </button>
+                <span className="se-sub">{playing ? '模擬進行中' : dead ? '家戶已死亡' : '已暫停'}</span>
               </div>
               <div className="se-toolbar-group se-speed">
                 <span className="se-sub">速度</span>
@@ -162,13 +370,21 @@ function SimpleEconomyPage() {
                     type="button"
                     className="se-btn se-btn-speed"
                     aria-pressed={speed === v}
-                    onClick={() => setSpeed(v)}
+                    onClick={() => send({ type: 'SET_SPEED', speed: v })}
                   >
                     {v}×
                   </button>
                 ))}
               </div>
             </div>
+
+            {dead && (
+              <div role="alert" className="se-alert">
+                家戶於{formatYearWeek(sim.cycle - 1)}死亡,模擬已暫停。調整參數後按「重新開始」。
+              </div>
+            )}
+
+            <StatusBar sim={sim} prev={prev} />
 
             <svg viewBox={VIEWBOX} role="img" aria-label="簡化經濟循環流量模型圖" className="se-diagram" onClick={clear}>
               <g className="se-legend" aria-hidden="true">
@@ -203,7 +419,7 @@ function SimpleEconomyPage() {
                 )
               })}
 
-              {tokensAt(elapsed).map((t) => (
+              {tokens.map((t) => (
                 <TokenMark key={t.flow} token={t} />
               ))}
 
@@ -232,6 +448,20 @@ function SimpleEconomyPage() {
               })}
             </svg>
             <div className="se-sub se-footnote">{FOOTNOTE}</div>
+
+            <NodeStates sim={sim} prev={prev} />
+          </div>
+
+          <div className="se-card se-card-gap">
+            <h2 className="se-card-title">GDP 與 GTV</h2>
+            <p className="se-sub">GDP=一年內消費金額總和;GTV=一年內四種交易金額總和。保留最近 5 年。</p>
+            <StatsTable sim={sim} />
+          </div>
+
+          <div className="se-card se-card-gap">
+            <h2 className="se-card-title">模擬參數</h2>
+            <p className="se-sub">按「重新開始」才生效,執行中不更新。</p>
+            <ParamsForm draft={draft} onChange={setDraft} />
           </div>
         </main>
 

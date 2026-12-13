@@ -2,6 +2,7 @@
  * 簡化模型的靜態圖面資料:節點、流線、交易配對與說明文字。
  * 座標與文字照設計稿「經濟循環簡化模型圖」。
  */
+import type { TxKind } from './simulation'
 
 export type Point = readonly [number, number]
 
@@ -13,8 +14,8 @@ export type ItemId = NodeId | FlowId
 
 export const VIEWBOX = '0 0 600 380'
 
-/** 每段往或返流線走完的毫秒數(1× 速度)。 */
-export const LEG_MS = 2400
+/** 每段往或返流線走完的毫秒數(1× 速度);往 + 返 = 1 個交易週期。 */
+export const LEG_MS = 1000
 
 export const FLOW_KIND_NAME: Record<FlowKind, string> = {
   goods: '商品流',
@@ -127,6 +128,7 @@ export const NODES: readonly DiagramNode[] = [
 ]
 
 export interface Transaction {
+  kind: TxKind
   name: string
   forward: FlowId
   back: FlowId
@@ -134,10 +136,10 @@ export interface Transaction {
 
 /** 四筆交易:往先出發,抵達時返才出發。 */
 export const TRANSACTIONS: readonly Transaction[] = [
-  { name: '消費', forward: 'm1', back: 'r1' },
-  { name: '銷售', forward: 'r2', back: 'm2' },
-  { name: '勞動力出售', forward: 'r3', back: 'm4' },
-  { name: '勞動力雇用', forward: 'r4', back: 'm3' },
+  { kind: 'consume', name: '消費', forward: 'm1', back: 'r1' },
+  { kind: 'sale', name: '銷售', forward: 'r2', back: 'm2' },
+  { kind: 'laborSale', name: '勞動力出售', forward: 'r3', back: 'm4' },
+  { kind: 'hire', name: '勞動力雇用', forward: 'r4', back: 'm3' },
 ]
 
 export interface Detail {
@@ -311,12 +313,12 @@ export interface Token {
 
 const flowById = Object.fromEntries(FLOWS.map((f) => [f.id, f])) as Record<FlowId, DiagramFlow>
 
-/** 經過 elapsedMs 後,四筆交易各自正在移動的那顆標記(往或返)。 */
-export function tokensAt(elapsedMs: number): Token[] {
+/** 週期內經過 elapsedMs 時,active 中各筆交易正在移動的那顆標記(往或返)。 */
+export function tokensAt(elapsedMs: number, active: readonly TxKind[]): Token[] {
   const s = (elapsedMs / LEG_MS) % 2
   const forward = s < 1
   const progress = forward ? s : s - 1
-  return TRANSACTIONS.map((tx) => {
+  return TRANSACTIONS.filter((tx) => active.includes(tx.kind)).map((tx) => {
     const flow = flowById[forward ? tx.forward : tx.back]
     return { flow: flow.id, kind: flow.kind, at: pointOnCurve(flow.curve, progress) }
   })

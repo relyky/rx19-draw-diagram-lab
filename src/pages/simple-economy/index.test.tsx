@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import SimpleEconomyPage from './index'
 import { LEG_MS, TRANSACTIONS, tokensAt } from './simpleEconomyDiagram'
 
@@ -69,9 +69,88 @@ describe('SimpleEconomyPage', () => {
   })
 })
 
+const status = () => screen.getByRole('region', { name: '即時狀態' })
+const nodeState = (title: string) => screen.getByRole('group', { name: `${title}狀態` })
+const value = (scope: HTMLElement, label: string) => within(scope).getByText(label).nextElementSibling as HTMLElement
+
+/** 以假時鐘推進 requestAnimationFrame。 */
+function useFakeClock() {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+}
+function advance(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+describe('SimpleEconomyPage 數量模擬', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('初始值與規格一致,牌價顯示 100.0000', () => {
+    render(<SimpleEconomyPage />)
+    expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 1 週')
+    expect(value(status(), '商品牌價')).toHaveTextContent('100.0000')
+    expect(value(status(), '勞動力牌價')).toHaveTextContent('100.0000')
+    expect(value(status(), '貨幣總量')).toHaveTextContent('20000')
+    expect(value(nodeState('家戶'), '體力')).toHaveTextContent('24')
+    expect(value(nodeState('企業'), '商品')).toHaveTextContent('10')
+    expect(value(nodeState('商品市場'), '貨幣')).toHaveTextContent('10000')
+    expect(value(nodeState('勞動力市場'), '勞動力')).toHaveTextContent('100')
+  })
+
+  it('一個週期後結算,上升為綠、下降為紅', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(2100)
+    expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 2 週')
+    const hhMoney = value(nodeState('家戶'), '貨幣')
+    expect(hhMoney).toHaveTextContent('1200')
+    expect(hhMoney).toHaveClass('se-up')
+    expect(value(nodeState('家戶'), '體力')).toHaveClass('se-down')
+    expect(value(status(), '貨幣總量')).not.toHaveClass('se-up')
+    expect(value(status(), '貨幣總量')).not.toHaveClass('se-down')
+  })
+
+  it('GDP / GTV 表格有今年累計中的一列', () => {
+    render(<SimpleEconomyPage />)
+    const table = screen.getByRole('table', { name: 'GDP 與 GTV' })
+    expect(within(table).getByRole('row', { name: /今年累計/ })).toBeInTheDocument()
+  })
+
+  it('家戶死亡時自動暫停並顯示死亡時間,重新開始套用最新參數', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+
+    const maxStamina = screen.getByLabelText('最大體力')
+    await user.clear(maxStamina)
+    await user.type(maxStamina, '1')
+    expect(value(nodeState('家戶'), '體力')).toHaveTextContent('24')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    expect(value(nodeState('家戶'), '體力')).toHaveTextContent('1')
+
+    advance(2100)
+    expect(screen.getByRole('alert')).toHaveTextContent('家戶於第 1 年第 1 週死亡')
+    expect(screen.getByRole('button', { name: '播放' })).toBeDisabled()
+
+    await user.clear(maxStamina)
+    await user.type(maxStamina, '30')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(value(nodeState('家戶'), '體力')).toHaveTextContent('30')
+  })
+})
+
 describe('tokensAt', () => {
   it('前半週期走往流線,後半週期走返流線', () => {
-    expect(tokensAt(LEG_MS * 0.5).map((t) => t.flow)).toEqual(TRANSACTIONS.map((tx) => tx.forward))
-    expect(tokensAt(LEG_MS * 1.5).map((t) => t.flow)).toEqual(TRANSACTIONS.map((tx) => tx.back))
+    const all = TRANSACTIONS.map((tx) => tx.kind)
+    expect(tokensAt(LEG_MS * 0.5, all).map((t) => t.flow)).toEqual(TRANSACTIONS.map((tx) => tx.forward))
+    expect(tokensAt(LEG_MS * 1.5, all).map((t) => t.flow)).toEqual(TRANSACTIONS.map((tx) => tx.back))
+  })
+
+  it('只畫本週期有發起的交易', () => {
+    expect(tokensAt(LEG_MS * 0.5, ['sale']).map((t) => t.flow)).toEqual(['r2'])
   })
 })

@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_PARAMS, formatTime, initialState, moneySupply, postedPrice, stepCycle } from './simulation'
+import type { SimState } from './simulation'
+
+const P = DEFAULT_PARAMS
+
+/** 以預設初始值為底,覆寫部分屬性。 */
+function stateWith(patch: {
+  hh?: Partial<SimState['hh']>
+  firm?: Partial<SimState['firm']>
+  goodsMarket?: Partial<SimState['goodsMarket']>
+  laborMarket?: Partial<SimState['laborMarket']>
+}): SimState {
+  const s = initialState(P)
+  return {
+    ...s,
+    hh: { ...s.hh, ...patch.hh },
+    firm: { ...s.firm, ...patch.firm },
+    goodsMarket: { ...s.goodsMarket, ...patch.goodsMarket },
+    laborMarket: { ...s.laborMarket, ...patch.laborMarket },
+  }
+}
+
+describe('stepCycle', () => {
+  it('第一週期:家戶出售 ceil(23/2)=12 體力、企業賣出 10 商品,皆以 100 成交', () => {
+    const s = stepCycle(initialState(P), P)
+    expect(s.cycle).toBe(1)
+    expect(s.hh).toEqual({ stamina: 11, goods: 0, money: 1200 })
+    expect(s.firm).toEqual({ goods: 0, money: 1000, labor: 0 })
+    expect(s.goodsMarket).toEqual({ goods: 110, money: 9000 })
+    expect(s.laborMarket).toEqual({ labor: 112, money: 8800 })
+  })
+
+  it('第二週期:消費與雇用找零;勞動力市場先賣後買;返的東西下週期才可用', () => {
+    const s = stepCycle(stepCycle(initialState(P), P), P)
+    // 消費 1200 元,成交價 round(9000/110=81.82)=82,買 14 個付 1148,找零 52
+    // 出售 5 體力,成交價 round(8800/112=78.57)=79,得 395
+    // 雇用 500 元,在出售之後:成交價 round(8405/117=71.84)=72,買 6 付 432,找零 68
+    expect(s.hh).toEqual({ stamina: 5, goods: 14, money: 52 + 395 })
+    expect(s.firm).toEqual({ goods: 0, money: 500 + 68, labor: 6 })
+    expect(s.goodsMarket).toEqual({ goods: 96, money: 10148 })
+    expect(s.laborMarket).toEqual({ labor: 111, money: 8837 })
+  })
+
+  it('家戶以週期開始的商品補體力,不足一份的商品保留,補完再決定出售', () => {
+    const s = stepCycle(stateWith({ hh: { stamina: 20, goods: 12 } }), P)
+    // 20→19,補 floor(12/5)=2 → 21,剩 2 個商品;出售 ceil(21/2)=11
+    expect(s.hh).toEqual({ stamina: 10, goods: 2, money: 1100 })
+  })
+
+  it('補體力不超過最大體力', () => {
+    const s = stepCycle(stateWith({ hh: { stamina: 24, goods: 50 } }), P)
+    // 24→23,只補 1 → 24,扣 5 個商品;出售 12
+    expect(s.hh).toEqual({ stamina: 12, goods: 45, money: 1200 })
+  })
+
+  it('企業把勞動力轉成商品,週期開始有勞動力時不雇用', () => {
+    const s = stepCycle(stateWith({ firm: { goods: 0, labor: 3, money: 1000 } }), P)
+    expect(s.firm).toEqual({ goods: 30, money: 1000, labor: 0 })
+    expect(s.laborMarket.money).toBe(10000 - 1200)
+  })
+
+  it('家戶體力歸零即死亡,不再交易,貨幣與商品保留;企業照常運作', () => {
+    const s = stepCycle(stateWith({ hh: { stamina: 1, goods: 7, money: 500 } }), P)
+    expect(s.dead).toBe(true)
+    expect(s.hh).toEqual({ stamina: 0, goods: 7, money: 500 })
+    expect(s.firm.money).toBe(1000)
+    expect(s.laborMarket).toEqual({ labor: 100, money: 10000 })
+  })
+
+  it.each([
+    { money: 820, goods: 8, price: 102 }, // 102.5 → 102(偶數)
+    { money: 1035, goods: 10, price: 104 }, // 103.5 → 104(偶數)
+    { money: 1037, goods: 10, price: 104 }, // 103.7 → 104
+  ])('成交價以銀行家捨入:$money / $goods → $price', ({ money, goods, price }) => {
+    const s = stepCycle(stateWith({ firm: { goods: 1 }, goodsMarket: { money, goods } }), P)
+    expect(s.firm.money).toBe(price)
+  })
+
+  it('市場貨幣不足時未賣出的體力退回家戶', () => {
+    const s = stepCycle(stateWith({ laborMarket: { labor: 10, money: 300 } }), P)
+    // 送出 12 體力,成交價 30,市場只付得起 10 單位,退回 2
+    expect(s.hh).toEqual({ stamina: 13, goods: 0, money: 300 })
+    expect(s.laborMarket).toEqual({ labor: 20, money: 0 })
+  })
+
+  it('成交價捨入為 0 時不成交,全數退回', () => {
+    const s = stepCycle(stateWith({ goodsMarket: { goods: 1000, money: 10 } }), P)
+    expect(s.firm).toEqual({ goods: 10, money: 0, labor: 0 })
+    expect(s.goodsMarket).toEqual({ goods: 1000, money: 10 })
+  })
+
+  it('市場貨物為 0 時牌價無意義,不成交', () => {
+    const s = stepCycle(stateWith({ goodsMarket: { goods: 0, money: 0 } }), P)
+    expect(s.firm).toEqual({ goods: 10, money: 0, labor: 0 })
+    expect(s.goodsMarket).toEqual({ goods: 0, money: 0 })
+  })
+
+  it('死亡後不再推進', () => {
+    const dead = stepCycle(stateWith({ hh: { stamina: 1 } }), P)
+    expect(stepCycle(dead, P)).toBe(dead)
+  })
+})
+
+describe('initialState', () => {
+  it('初始值與規格 §3 一致', () => {
+    const s = initialState(DEFAULT_PARAMS)
+    expect(s.hh).toEqual({ stamina: 24, goods: 0, money: 0 })
+    expect(s.firm).toEqual({ goods: 10, money: 0, labor: 0 })
+    expect(s.goodsMarket).toEqual({ goods: 100, money: 10000 })
+    expect(s.laborMarket).toEqual({ labor: 100, money: 10000 })
+    expect(s.cycle).toBe(0)
+    expect(s.dead).toBe(false)
+  })
+
+  it('兩個牌價都是 100.0000', () => {
+    const s = initialState(DEFAULT_PARAMS)
+    expect(postedPrice(s.goodsMarket.money, s.goodsMarket.goods).toFixed(4)).toBe('100.0000')
+    expect(postedPrice(s.laborMarket.money, s.laborMarket.labor).toFixed(4)).toBe('100.0000')
+  })
+})
+
+describe('統計', () => {
+  it('GDP 累計消費金額、GTV 累計四種交易金額', () => {
+    const s = stepCycle(stepCycle(initialState(P), P), P)
+    expect(s.stats.current).toEqual({ gdp: 1148, gtv: 1000 + 1200 + 1148 + 395 + 432 })
+    expect(s.stats.years).toEqual([])
+  })
+
+  it('第 52 週結束時把今年歸檔並重新累計', () => {
+    const s0 = { ...initialState(P), cycle: 51, stats: { years: [], current: { gdp: 7, gtv: 9 } } }
+    const s = stepCycle(s0, P)
+    expect(s.stats.years).toEqual([{ year: 1, gdp: 7, gtv: 9 + 1000 + 1200 }])
+    expect(s.stats.current).toEqual({ gdp: 0, gtv: 0 })
+  })
+
+  it('只保留最近 5 年', () => {
+    const years = [1, 2, 3, 4, 5].map((year) => ({ year, gdp: year, gtv: year }))
+    const s0 = { ...initialState(P), cycle: 6 * 52 - 1, stats: { years, current: { gdp: 0, gtv: 0 } } }
+    const s = stepCycle(s0, P)
+    expect(s.stats.years.map((y) => y.year)).toEqual([2, 3, 4, 5, 6])
+  })
+
+  it('貨幣總量為四個節點的貨幣加總', () => {
+    expect(moneySupply(initialState(P))).toBe(20000)
+    expect(moneySupply(stateWith({ hh: { money: 3 }, firm: { money: 4 } }))).toBe(20007)
+  })
+})
+
+describe('stepCycle 交易清單', () => {
+  it('列出本週期實際發起的交易', () => {
+    expect(stepCycle(initialState(P), P).trades).toEqual(['sale', 'laborSale'])
+    expect(stepCycle(stepCycle(initialState(P), P), P).trades).toEqual(['consume', 'laborSale', 'hire'])
+  })
+})
+
+describe('formatTime', () => {
+  it.each([
+    [0, '第 1 年 Q1 第 1 週'],
+    [13, '第 1 年 Q2 第 14 週'],
+    [51, '第 1 年 Q4 第 52 週'],
+    [52, '第 2 年 Q1 第 1 週'],
+  ])('週期索引 %i → %s', (cycle, label) => {
+    expect(formatTime(cycle)).toBe(label)
+  })
+})
