@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_PARAMS, formatTime, initialState, moneySupply, postedPrice, stepCycle } from './simulation'
-import type { SimState } from './simulation'
+import type { SimParams, SimState } from './simulation'
 
-const P = DEFAULT_PARAMS
+/** 行為測試用的固定參數:與預設值脫鉤,預設值調整時手算範例不受影響。 */
+const P: SimParams = {
+  maxStamina: 24,
+  sellThreshold: 4,
+  goodsPerStamina: 5,
+  goodsPerLabor: 10,
+  goodsMarketGoods: 100,
+  goodsMarketMoney: 10000,
+  laborMarketLabor: 100,
+  laborMarketMoney: 10000,
+}
 
 /** 以預設初始值為底,覆寫部分屬性。 */
 function stateWith(patch: {
@@ -103,19 +113,32 @@ describe('stepCycle', () => {
 })
 
 describe('initialState', () => {
+  it('預設參數與規格 §3 一致', () => {
+    expect(DEFAULT_PARAMS).toEqual({
+      maxStamina: 24,
+      sellThreshold: 1,
+      goodsPerStamina: 2,
+      goodsPerLabor: 10,
+      goodsMarketGoods: 1000,
+      goodsMarketMoney: 10000,
+      laborMarketLabor: 100,
+      laborMarketMoney: 10000,
+    })
+  })
+
   it('初始值與規格 §3 一致', () => {
     const s = initialState(DEFAULT_PARAMS)
     expect(s.hh).toEqual({ stamina: 24, goods: 0, money: 0 })
     expect(s.firm).toEqual({ goods: 10, money: 0, labor: 0 })
-    expect(s.goodsMarket).toEqual({ goods: 100, money: 10000 })
+    expect(s.goodsMarket).toEqual({ goods: 1000, money: 10000 })
     expect(s.laborMarket).toEqual({ labor: 100, money: 10000 })
     expect(s.cycle).toBe(0)
     expect(s.dead).toBe(false)
   })
 
-  it('兩個牌價都是 100.0000', () => {
+  it('預設商品牌價 10.0000、勞動力牌價 100.0000', () => {
     const s = initialState(DEFAULT_PARAMS)
-    expect(postedPrice(s.goodsMarket.money, s.goodsMarket.goods).toFixed(4)).toBe('100.0000')
+    expect(postedPrice(s.goodsMarket.money, s.goodsMarket.goods).toFixed(4)).toBe('10.0000')
     expect(postedPrice(s.laborMarket.money, s.laborMarket.labor).toFixed(4)).toBe('100.0000')
   })
 })

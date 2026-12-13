@@ -88,14 +88,15 @@ describe('SimpleEconomyPage 數量模擬', () => {
     vi.useRealTimers()
   })
 
-  it('初始值與規格一致,牌價顯示 100.0000', () => {
+  it('初始值與規格一致,商品牌價 10.0000、勞動力牌價 100.0000', () => {
     render(<SimpleEconomyPage />)
     expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 1 週')
-    expect(value(status(), '商品牌價')).toHaveTextContent('100.0000')
+    expect(value(status(), '商品牌價')).toHaveTextContent('10.0000')
     expect(value(status(), '勞動力牌價')).toHaveTextContent('100.0000')
     expect(value(status(), '貨幣總量')).toHaveTextContent('20000')
     expect(value(nodeState('家戶'), '體力')).toHaveTextContent('24')
     expect(value(nodeState('企業'), '商品')).toHaveTextContent('10')
+    expect(value(nodeState('商品市場'), '商品')).toHaveTextContent('1000')
     expect(value(nodeState('商品市場'), '貨幣')).toHaveTextContent('10000')
     expect(value(nodeState('勞動力市場'), '勞動力')).toHaveTextContent('100')
   })
