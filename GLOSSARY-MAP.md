@@ -6,7 +6,7 @@ Diagram Lab 的領域詞彙索引。本 repo 有三個互不相通的模型,各�
 |---|---|---|
 | 移轉線模型 | [`src/pages/transfer-line/GLOSSARY.md`](src/pages/transfer-line/GLOSSARY.md) | Transfer Line 頁(`/transfer-line`):使用者自由建立節點與移轉線,數值沿移轉線每秒移動。 |
 | 循環流量模型 | [`src/pages/circular-flow/GLOSSARY.md`](src/pages/circular-flow/GLOSSARY.md) | Circular Flow 頁:四個固定的經濟單位以成對的實體流與貨幣流循環往來。 |
-| 簡化模型 | [`src/pages/simple-economy/GLOSSARY.md`](src/pages/simple-economy/GLOSSARY.md) | Simple Economy 頁(`/simple-economy`):四個固定的節點以八條流線(商品流、勞動力流、貨幣流)循環往來,只示意方向,不記數量。 |
+| 簡化模型 | [`src/pages/simple-economy/GLOSSARY.md`](src/pages/simple-economy/GLOSSARY.md) | Simple Economy 頁(`/simple-economy`):四個固定的節點以八條流線(商品流、勞動力流、貨幣流)循環往來,節點屬性可計數,隨交易週期變動。 |
 
 ## 共用規則
 
