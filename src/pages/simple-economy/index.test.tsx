@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SimpleEconomyPage from './index'
-import { LEG_MS, TRANSACTIONS, tokensAt } from './simpleEconomyDiagram'
+import { FLOWS, LEG_MS, TRANSACTIONS, tokensAt } from './simpleEconomyDiagram'
 
 const diagram = () => screen.getByRole('img', { name: '簡化經濟循環流量模型圖' })
 const panel = () => screen.getByRole('complementary', { name: '資訊面板' })
@@ -148,6 +148,21 @@ describe('tokensAt', () => {
     const all = TRANSACTIONS.map((tx) => tx.kind)
     expect(tokensAt(LEG_MS * 0.5, all).map((t) => t.flow)).toEqual(TRANSACTIONS.map((tx) => tx.forward))
     expect(tokensAt(LEG_MS * 1.5, all).map((t) => t.flow)).toEqual(TRANSACTIONS.map((tx) => tx.back))
+  })
+
+  it('每筆交易的往都由經濟主體發出,返流向該經濟主體(spec §4)', () => {
+    const flow = (id: string) => FLOWS.find((f) => f.id === id)!
+    const expected = {
+      consume: { agent: '家戶', forwardKind: 'money' },
+      sale: { agent: '企業', forwardKind: 'goods' },
+      laborSale: { agent: '家戶', forwardKind: 'labor' },
+      hire: { agent: '企業', forwardKind: 'money' },
+    }
+    for (const tx of TRANSACTIONS) {
+      const { agent, forwardKind } = expected[tx.kind]
+      expect(flow(tx.forward), tx.name).toMatchObject({ from: agent, kind: forwardKind })
+      expect(flow(tx.back).to, tx.name).toBe(agent)
+    }
   })
 
   it('只畫本週期有發起的交易', () => {

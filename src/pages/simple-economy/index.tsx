@@ -263,7 +263,7 @@ function Overview() {
         <p><span className="se-sub">消費</span>{'\u3000'}貨幣往（家戶→商品市場），商品返（商品市場→家戶）</p>
         <p><span className="se-sub">銷售</span>{'\u3000'}商品往（企業→商品市場），貨幣返（商品市場→企業）</p>
         <p><span className="se-sub">勞動力出售</span>{'\u3000'}勞動力往（家戶→勞動力市場），所得返（勞動力市場→家戶）</p>
-        <p><span className="se-sub">勞動力雇用</span>{'\u3000'}勞動力往（勞動力市場→企業），工資返（企業→勞動力市場）</p>
+        <p><span className="se-sub">勞動力雇用</span>{'\u3000'}工資往（企業→勞動力市場），勞動力返（勞動力市場→企業）</p>
       </section>
 
       <section className="se-section">

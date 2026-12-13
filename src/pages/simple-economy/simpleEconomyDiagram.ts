@@ -139,7 +139,7 @@ export const TRANSACTIONS: readonly Transaction[] = [
   { kind: 'consume', name: '消費', forward: 'm1', back: 'r1' },
   { kind: 'sale', name: '銷售', forward: 'r2', back: 'm2' },
   { kind: 'laborSale', name: '勞動力出售', forward: 'r3', back: 'm4' },
-  { kind: 'hire', name: '勞動力雇用', forward: 'r4', back: 'm3' },
+  { kind: 'hire', name: '勞動力雇用', forward: 'm3', back: 'r4' },
 ]
 
 export interface Detail {
