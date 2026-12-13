@@ -12,6 +12,8 @@ export interface SimParams {
   goodsPerStamina: number
   /** 勞動力產出比:1 勞動力產出幾個商品 */
   goodsPerLabor: number
+  /** 企業初始商品 */
+  firmGoods: number
   goodsMarketGoods: number
   goodsMarketMoney: number
   laborMarketLabor: number
@@ -23,6 +25,7 @@ export const DEFAULT_PARAMS: SimParams = {
   sellThreshold: 3,
   goodsPerStamina: 3,
   goodsPerLabor: 10,
+  firmGoods: 100,
   goodsMarketGoods: 10000,
   goodsMarketMoney: 100000,
   laborMarketLabor: 1000,
@@ -67,7 +70,7 @@ export function initialState(params: SimParams): SimState {
   return {
     cycle: 0,
     hh: { stamina: params.maxStamina, goods: 0, money: 0 },
-    firm: { goods: 10, money: 0, labor: 0 },
+    firm: { goods: params.firmGoods, money: 0, labor: 0 },
     goodsMarket: { goods: params.goodsMarketGoods, money: params.goodsMarketMoney },
     laborMarket: { labor: params.laborMarketLabor, money: params.laborMarketMoney },
     dead: false,

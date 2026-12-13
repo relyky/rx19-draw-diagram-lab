@@ -189,6 +189,7 @@ const PARAM_FIELDS: readonly { key: keyof SimParams; label: string; min: number 
   { key: 'sellThreshold', label: '賣體力門檻', min: 0 },
   { key: 'goodsPerStamina', label: '商品消耗比', min: 1 },
   { key: 'goodsPerLabor', label: '勞動力產出比', min: 0 },
+  { key: 'firmGoods', label: '企業初始商品', min: 0 },
   { key: 'goodsMarketGoods', label: '商品市場初始商品', min: 0 },
   { key: 'goodsMarketMoney', label: '商品市場初始貨幣', min: 0 },
   { key: 'laborMarketLabor', label: '勞動力市場初始勞動力', min: 0 },

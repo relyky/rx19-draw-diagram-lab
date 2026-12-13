@@ -95,7 +95,7 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(value(status(), '勞動力牌價')).toHaveTextContent('100.0000')
     expect(value(status(), '貨幣總量')).toHaveTextContent('200000')
     expect(value(nodeState('家戶'), '體力')).toHaveTextContent('24')
-    expect(value(nodeState('企業'), '商品')).toHaveTextContent('10')
+    expect(value(nodeState('企業'), '商品')).toHaveTextContent(/^100$/)
     expect(value(nodeState('商品市場'), '商品')).toHaveTextContent('10000')
     expect(value(nodeState('商品市場'), '貨幣')).toHaveTextContent('100000')
     expect(value(nodeState('勞動力市場'), '勞動力')).toHaveTextContent('1000')
@@ -143,6 +143,16 @@ describe('SimpleEconomyPage 數量模擬', () => {
     await user.click(screen.getByRole('button', { name: '重新開始' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(value(nodeState('家戶'), '體力')).toHaveTextContent('30')
+  })
+
+  it('企業初始商品可調整,重新開始後生效', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    const firmGoods = screen.getByLabelText('企業初始商品')
+    await user.clear(firmGoods)
+    await user.type(firmGoods, '5')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    expect(value(nodeState('企業'), '商品')).toHaveTextContent(/^5$/)
   })
 
   it('步進只在暫停時可按,每按一次前進一週', async () => {

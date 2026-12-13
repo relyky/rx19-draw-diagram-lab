@@ -8,6 +8,7 @@ const P: SimParams = {
   sellThreshold: 4,
   goodsPerStamina: 5,
   goodsPerLabor: 10,
+  firmGoods: 10,
   goodsMarketGoods: 100,
   goodsMarketMoney: 10000,
   laborMarketLabor: 100,
@@ -119,6 +120,7 @@ describe('initialState', () => {
       sellThreshold: 3,
       goodsPerStamina: 3,
       goodsPerLabor: 10,
+      firmGoods: 100,
       goodsMarketGoods: 10000,
       goodsMarketMoney: 100000,
       laborMarketLabor: 1000,
@@ -129,11 +131,15 @@ describe('initialState', () => {
   it('初始值與規格 §3 一致', () => {
     const s = initialState(DEFAULT_PARAMS)
     expect(s.hh).toEqual({ stamina: 24, goods: 0, money: 0 })
-    expect(s.firm).toEqual({ goods: 10, money: 0, labor: 0 })
+    expect(s.firm).toEqual({ goods: 100, money: 0, labor: 0 })
     expect(s.goodsMarket).toEqual({ goods: 10000, money: 100000 })
     expect(s.laborMarket).toEqual({ labor: 1000, money: 100000 })
     expect(s.cycle).toBe(0)
     expect(s.dead).toBe(false)
+  })
+
+  it('企業初始商品取自參數', () => {
+    expect(initialState({ ...P, firmGoods: 37 }).firm.goods).toBe(37)
   })
 
   it('預設商品牌價 10.0000、勞動力牌價 100.0000', () => {
