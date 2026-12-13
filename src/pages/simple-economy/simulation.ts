@@ -20,11 +20,11 @@ export interface SimParams {
 
 export const DEFAULT_PARAMS: SimParams = {
   maxStamina: 24,
-  sellThreshold: 1,
-  goodsPerStamina: 2,
+  sellThreshold: 3,
+  goodsPerStamina: 3,
   goodsPerLabor: 10,
-  goodsMarketGoods: 1000,
-  goodsMarketMoney: 10000,
+  goodsMarketGoods: 10000,
+  goodsMarketMoney: 100000,
   laborMarketLabor: 100,
   laborMarketMoney: 10000,
 }

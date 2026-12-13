@@ -116,11 +116,11 @@ describe('initialState', () => {
   it('預設參數與規格 §3 一致', () => {
     expect(DEFAULT_PARAMS).toEqual({
       maxStamina: 24,
-      sellThreshold: 1,
-      goodsPerStamina: 2,
+      sellThreshold: 3,
+      goodsPerStamina: 3,
       goodsPerLabor: 10,
-      goodsMarketGoods: 1000,
-      goodsMarketMoney: 10000,
+      goodsMarketGoods: 10000,
+      goodsMarketMoney: 100000,
       laborMarketLabor: 100,
       laborMarketMoney: 10000,
     })
@@ -130,7 +130,7 @@ describe('initialState', () => {
     const s = initialState(DEFAULT_PARAMS)
     expect(s.hh).toEqual({ stamina: 24, goods: 0, money: 0 })
     expect(s.firm).toEqual({ goods: 10, money: 0, labor: 0 })
-    expect(s.goodsMarket).toEqual({ goods: 1000, money: 10000 })
+    expect(s.goodsMarket).toEqual({ goods: 10000, money: 100000 })
     expect(s.laborMarket).toEqual({ labor: 100, money: 10000 })
     expect(s.cycle).toBe(0)
     expect(s.dead).toBe(false)
