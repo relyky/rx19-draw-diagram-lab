@@ -356,6 +356,14 @@ function SimpleEconomyPage() {
                 <button
                   type="button"
                   className="se-btn"
+                  disabled={!snapshot.matches('paused')}
+                  onClick={() => send({ type: 'STEP' })}
+                >
+                  步進
+                </button>
+                <button
+                  type="button"
+                  className="se-btn"
                   onClick={() => send({ type: 'RESTART', params: fromDraft(draft) })}
                 >
                   重新開始

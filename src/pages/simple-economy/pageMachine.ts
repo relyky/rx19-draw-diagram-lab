@@ -28,6 +28,7 @@ export interface PageContext {
 export type PageEvent =
   | { type: 'TICK'; dt: number }
   | { type: 'TOGGLE' }
+  | { type: 'STEP' }
   | { type: 'SET_SPEED'; speed: Speed }
   | { type: 'RESTART'; params: SimParams }
 
@@ -54,6 +55,11 @@ export const pageMachine = setup({
       if (sim.dead) elapsed = 0
       return { sim, prev, elapsed }
     }),
+    stepOnce: assign(({ context }) => ({
+      prev: context.sim,
+      sim: stepCycle(context.sim, context.params),
+      elapsed: 0,
+    })),
     restart: assign(({ event }) => (event.type === 'RESTART' ? fresh(event.params) : {})),
   },
 }).createMachine({
@@ -73,7 +79,11 @@ export const pageMachine = setup({
       },
     },
     paused: {
-      on: { TOGGLE: 'running' },
+      always: { guard: 'isDead', target: 'dead' },
+      on: {
+        TOGGLE: 'running',
+        STEP: { actions: 'stepOnce' },
+      },
     },
     dead: {},
   },

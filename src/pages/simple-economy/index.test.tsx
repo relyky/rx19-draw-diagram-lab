@@ -134,12 +134,28 @@ describe('SimpleEconomyPage 數量模擬', () => {
     advance(2100)
     expect(screen.getByRole('alert')).toHaveTextContent('家戶於第 1 年第 1 週死亡')
     expect(screen.getByRole('button', { name: '播放' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '步進' })).toBeDisabled()
 
     await user.clear(maxStamina)
     await user.type(maxStamina, '30')
     await user.click(screen.getByRole('button', { name: '重新開始' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(value(nodeState('家戶'), '體力')).toHaveTextContent('30')
+  })
+
+  it('步進只在暫停時可按,每按一次前進一週', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    const step = screen.getByRole('button', { name: '步進' })
+    expect(step).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: '暫停' }))
+    expect(step).toBeEnabled()
+    await user.click(step)
+    expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 2 週')
+    expect(value(nodeState('家戶'), '貨幣')).toHaveTextContent('1200')
+    await user.click(step)
+    expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 3 週')
   })
 })
 
