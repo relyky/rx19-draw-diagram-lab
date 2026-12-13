@@ -25,8 +25,8 @@ export const DEFAULT_PARAMS: SimParams = {
   goodsPerLabor: 10,
   goodsMarketGoods: 10000,
   goodsMarketMoney: 100000,
-  laborMarketLabor: 100,
-  laborMarketMoney: 10000,
+  laborMarketLabor: 1000,
+  laborMarketMoney: 100000,
 }
 
 /** 1 年的交易週期數。 */

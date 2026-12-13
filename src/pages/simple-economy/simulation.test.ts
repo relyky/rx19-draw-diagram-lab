@@ -121,8 +121,8 @@ describe('initialState', () => {
       goodsPerLabor: 10,
       goodsMarketGoods: 10000,
       goodsMarketMoney: 100000,
-      laborMarketLabor: 100,
-      laborMarketMoney: 10000,
+      laborMarketLabor: 1000,
+      laborMarketMoney: 100000,
     })
   })
 
@@ -131,7 +131,7 @@ describe('initialState', () => {
     expect(s.hh).toEqual({ stamina: 24, goods: 0, money: 0 })
     expect(s.firm).toEqual({ goods: 10, money: 0, labor: 0 })
     expect(s.goodsMarket).toEqual({ goods: 10000, money: 100000 })
-    expect(s.laborMarket).toEqual({ labor: 100, money: 10000 })
+    expect(s.laborMarket).toEqual({ labor: 1000, money: 100000 })
     expect(s.cycle).toBe(0)
     expect(s.dead).toBe(false)
   })
