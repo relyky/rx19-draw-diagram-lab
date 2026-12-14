@@ -1,0 +1,199 @@
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import SimpleEconomyPage from './index'
+import { FLOWS, LEG_MS, TRANSACTIONS, tokensAt } from './simpleEconomyDiagram'
+
+const diagram = () => screen.getByRole('img', { name: '簡化經濟循環流量模型圖' })
+const panel = () => screen.getByRole('complementary', { name: '資訊面板' })
+
+describe('SimpleEconomyPage', () => {
+  it('預設顯示全圖資訊', () => {
+    render(<SimpleEconomyPage />)
+    expect(within(panel()).getByRole('heading', { name: '簡化經濟循環模型' })).toBeInTheDocument()
+  })
+
+  it('圖面有 4 個節點與 8 條流線', () => {
+    render(<SimpleEconomyPage />)
+    const buttons = within(diagram()).getAllByRole('button')
+    expect(buttons.filter((b) => b.getAttribute('aria-label')?.endsWith('：節點'))).toHaveLength(4)
+    expect(diagram().querySelectorAll('g.se-flow')).toHaveLength(8)
+  })
+
+  it('點選節點後面板顯示該節點說明,點空白處回到全圖資訊', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    await user.click(within(diagram()).getByRole('button', { name: '企業：節點' }))
+    expect(within(panel()).getByRole('heading', { name: '企業' })).toBeInTheDocument()
+    expect(within(panel()).getByText('節點・企業')).toBeInTheDocument()
+
+    await user.click(diagram())
+    expect(within(panel()).getByRole('heading', { name: '簡化經濟循環模型' })).toBeInTheDocument()
+  })
+
+  it('點選流線後面板顯示該流線說明,按返回回到全圖資訊', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    await user.click(within(diagram()).getByRole('button', { name: /^消費支出：貨幣流/ }))
+    expect(within(panel()).getByRole('heading', { name: '消費支出' })).toBeInTheDocument()
+    expect(within(panel()).getByText('家戶 → 商品市場')).toBeInTheDocument()
+
+    await user.click(within(panel()).getByRole('button', { name: '← 返回全圖資訊' }))
+    expect(within(panel()).getByRole('heading', { name: '簡化經濟循環模型' })).toBeInTheDocument()
+  })
+
+  it('鍵盤 Enter 可選取節點', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    within(diagram()).getByRole('button', { name: '家戶：節點' }).focus()
+    await user.keyboard('{Enter}')
+    expect(within(panel()).getByRole('heading', { name: '家戶' })).toBeInTheDocument()
+  })
+
+  it('播放／暫停按鈕切換文字與狀態', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    expect(screen.getByText('模擬進行中')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '暫停' }))
+    expect(screen.getByRole('button', { name: '播放' })).toBeInTheDocument()
+    expect(screen.getByText('已暫停')).toBeInTheDocument()
+  })
+
+  it('速度按鈕一次只有一個被按下', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    expect(screen.getByRole('button', { name: '1×' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: '2×' }))
+    expect(screen.getByRole('button', { name: '2×' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '1×' })).toHaveAttribute('aria-pressed', 'false')
+  })
+})
+
+const status = () => screen.getByRole('region', { name: '即時狀態' })
+const nodeState = (title: string) => screen.getByRole('group', { name: `${title}狀態` })
+const value = (scope: HTMLElement, label: string) => within(scope).getByText(label).nextElementSibling as HTMLElement
+
+/** 以假時鐘推進 requestAnimationFrame。 */
+function useFakeClock() {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+}
+function advance(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+describe('SimpleEconomyPage 數量模擬', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('初始值與規格一致,商品牌價 10.0000、勞動力牌價 100.0000', () => {
+    render(<SimpleEconomyPage />)
+    expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 1 週')
+    expect(value(status(), '商品牌價')).toHaveTextContent('10.0000')
+    expect(value(status(), '勞動力牌價')).toHaveTextContent('100.0000')
+    expect(value(status(), '貨幣總量')).toHaveTextContent('200000')
+    expect(value(nodeState('家戶'), '體力')).toHaveTextContent('24')
+    expect(value(nodeState('企業'), '商品')).toHaveTextContent(/^100$/)
+    expect(value(nodeState('商品市場'), '商品')).toHaveTextContent('10000')
+    expect(value(nodeState('商品市場'), '貨幣')).toHaveTextContent('100000')
+    expect(value(nodeState('勞動力市場'), '勞動力')).toHaveTextContent('1000')
+    expect(value(nodeState('勞動力市場'), '貨幣')).toHaveTextContent('100000')
+  })
+
+  it('一個週期後結算,上升為綠、下降為紅', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(2100)
+    expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 2 週')
+    const hhMoney = value(nodeState('家戶'), '貨幣')
+    expect(hhMoney).toHaveTextContent('1200')
+    expect(hhMoney).toHaveClass('se-up')
+    expect(value(nodeState('家戶'), '體力')).toHaveClass('se-down')
+    expect(value(status(), '貨幣總量')).not.toHaveClass('se-up')
+    expect(value(status(), '貨幣總量')).not.toHaveClass('se-down')
+  })
+
+  it('GDP / GTV 表格有今年累計中的一列', () => {
+    render(<SimpleEconomyPage />)
+    const table = screen.getByRole('table', { name: 'GDP 與 GTV' })
+    expect(within(table).getByRole('row', { name: /今年累計/ })).toBeInTheDocument()
+  })
+
+  it('家戶死亡時自動暫停並顯示死亡時間,重新開始套用最新參數', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+
+    const maxStamina = screen.getByLabelText('最大體力')
+    await user.clear(maxStamina)
+    await user.type(maxStamina, '1')
+    expect(value(nodeState('家戶'), '體力')).toHaveTextContent('24')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    expect(value(nodeState('家戶'), '體力')).toHaveTextContent('1')
+
+    advance(2100)
+    expect(screen.getByRole('alert')).toHaveTextContent('家戶於第 1 年第 1 週死亡')
+    expect(screen.getByRole('button', { name: '播放' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '步進' })).toBeDisabled()
+
+    await user.clear(maxStamina)
+    await user.type(maxStamina, '30')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(value(nodeState('家戶'), '體力')).toHaveTextContent('30')
+  })
+
+  it('企業初始商品可調整,重新開始後生效', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    const firmGoods = screen.getByLabelText('企業初始商品')
+    await user.clear(firmGoods)
+    await user.type(firmGoods, '5')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    expect(value(nodeState('企業'), '商品')).toHaveTextContent(/^5$/)
+  })
+
+  it('步進只在暫停時可按,每按一次前進一週', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    const step = screen.getByRole('button', { name: '步進' })
+    expect(step).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: '暫停' }))
+    expect(step).toBeEnabled()
+    await user.click(step)
+    expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 2 週')
+    expect(value(nodeState('家戶'), '貨幣')).toHaveTextContent('1200')
+    await user.click(step)
+    expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 3 週')
+  })
+})
+
+describe('tokensAt', () => {
+  it('前半週期走往流線,後半週期走返流線', () => {
+    const all = TRANSACTIONS.map((tx) => tx.kind)
+    expect(tokensAt(LEG_MS * 0.5, all).map((t) => t.flow)).toEqual(TRANSACTIONS.map((tx) => tx.forward))
+    expect(tokensAt(LEG_MS * 1.5, all).map((t) => t.flow)).toEqual(TRANSACTIONS.map((tx) => tx.back))
+  })
+
+  it('每筆交易的往都由經濟主體發出,返流向該經濟主體(spec §4)', () => {
+    const flow = (id: string) => FLOWS.find((f) => f.id === id)!
+    const expected = {
+      consume: { agent: '家戶', forwardKind: 'money' },
+      sale: { agent: '企業', forwardKind: 'goods' },
+      laborSale: { agent: '家戶', forwardKind: 'labor' },
+      hire: { agent: '企業', forwardKind: 'money' },
+    }
+    for (const tx of TRANSACTIONS) {
+      const { agent, forwardKind } = expected[tx.kind]
+      expect(flow(tx.forward), tx.name).toMatchObject({ from: agent, kind: forwardKind })
+      expect(flow(tx.back).to, tx.name).toBe(agent)
+    }
+  })
+
+  it('只畫本週期有發起的交易', () => {
+    expect(tokensAt(LEG_MS * 0.5, ['sale']).map((t) => t.flow)).toEqual(['r2'])
+  })
+})
