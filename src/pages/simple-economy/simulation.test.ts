@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PARAMS, formatTime, initialState, moneySupply, postedPrice, stepCycle } from './simulation'
+import {
+  DEFAULT_PARAMS,
+  foodSufficiency,
+  formatTime,
+  growthRatePercent,
+  initialState,
+  moneySupply,
+  populationChange,
+  postedPrice,
+  stepCycle,
+} from './simulation'
 import type { SimParams, SimState } from './simulation'
 
 /** 行為測試用的固定參數:與預設值脫鉤,預設值調整時手算範例不受影響。 */
 const P: SimParams = {
-  population: 1,
+  initialPopulation: 1,
   maxStamina: 24,
   sellThreshold: 4,
   goodsPerStamina: 5,
@@ -116,7 +126,7 @@ describe('stepCycle', () => {
 
 describe('stepCycle 人口', () => {
   it('勞動力 = 人口 × 交易體力,按人口整除成交,未賣出的體力退回', () => {
-    const Q: SimParams = { ...P, population: 100, laborMarketLabor: 1000, laborMarketMoney: 100000 }
+    const Q: SimParams = { ...P, initialPopulation: 100, laborMarketLabor: 1000, laborMarketMoney: 100000 }
     const s = stepCycle(initialState(Q), Q)
     // 送出 12 體力 = 1200 勞動力;成交價 100,市場付得起 1000 → 成交 10 份(1000 勞動力),退回 2 體力
     expect(s.hh).toEqual({ population: 100, stamina: 13, goods: 0, money: 100000 })
@@ -124,7 +134,7 @@ describe('stepCycle 人口', () => {
   })
 
   it('不足一份人口時整份不成交', () => {
-    const Q: SimParams = { ...P, population: 100, laborMarketLabor: 10, laborMarketMoney: 999 }
+    const Q: SimParams = { ...P, initialPopulation: 100, laborMarketLabor: 10, laborMarketMoney: 999 }
     const s = stepCycle(initialState(Q), Q)
     // 成交價 round(99.9)=100,市場只付得起 9 勞動力,不足 100 → 0 份
     expect(s.hh).toEqual({ population: 100, stamina: 23, goods: 0, money: 0 })
@@ -135,7 +145,7 @@ describe('stepCycle 人口', () => {
     { goods: 31, stamina: 10, left: 1, money: 3300 }, // 補 floor(31/15)=2 → 21,出售 11 份 × 3 人
     { goods: 14, stamina: 9, left: 14, money: 3000 }, // 不足 15 個不補,出售 10 份 × 3 人
   ])('補 1 體力需 商品消耗比 × 人口 個商品:商品 $goods', ({ goods, stamina, left, money }) => {
-    const Q: SimParams = { ...P, population: 3 }
+    const Q: SimParams = { ...P, initialPopulation: 3 }
     const s0 = initialState(Q)
     const s = stepCycle({ ...s0, hh: { ...s0.hh, stamina: 20, goods } }, Q)
     expect(s.hh).toEqual({ population: 3, stamina, goods: left, money })
@@ -162,7 +172,7 @@ describe('預設參數平衡', () => {
 describe('initialState', () => {
   it('預設參數與規格 §3 一致', () => {
     expect(DEFAULT_PARAMS).toEqual({
-      population: 100,
+      initialPopulation: 100,
       maxStamina: 24,
       sellThreshold: 3,
       goodsPerStamina: 3,
@@ -199,20 +209,29 @@ describe('initialState', () => {
 describe('統計', () => {
   it('GDP 累計消費金額、GTV 累計四種交易金額', () => {
     const s = stepCycle(stepCycle(initialState(P), P), P)
-    expect(s.stats.current).toEqual({ gdp: 1148, gtv: 1000 + 1200 + 1148 + 395 + 432 })
+    // 補充需求:第 1 週 24−23=1、第 2 週 24−10=14;兩週都沒有商品可補
+    expect(s.stats.current).toEqual({
+      gdp: 1148,
+      gtv: 1000 + 1200 + 1148 + 395 + 432,
+      refillGot: 0,
+      refillNeed: 15,
+    })
     expect(s.stats.years).toEqual([])
   })
 
   it('第 52 週結束時把今年歸檔並重新累計', () => {
-    const s0 = { ...initialState(P), cycle: 51, stats: { years: [], current: { gdp: 7, gtv: 9 } } }
+    const current = { gdp: 7, gtv: 9, refillGot: 50, refillNeed: 49 }
+    const s0 = { ...initialState(P), cycle: 51, stats: { years: [], current } }
     const s = stepCycle(s0, P)
-    expect(s.stats.years).toEqual([{ year: 1, gdp: 7, gtv: 9 + 1000 + 1200 }])
-    expect(s.stats.current).toEqual({ gdp: 0, gtv: 0 })
+    // 本週需求 1、實得 0 → 50/50 = 100%;人口 1 × 5% = 0.05 → 0
+    expect(s.stats.years).toEqual([{ year: 1, gdp: 7, gtv: 9 + 1000 + 1200, population: 1, sufficiency: 1 }])
+    expect(s.stats.current).toEqual({ gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 })
   })
 
   it('只保留最近 5 年', () => {
-    const years = [1, 2, 3, 4, 5].map((year) => ({ year, gdp: year, gtv: year }))
-    const s0 = { ...initialState(P), cycle: 6 * 52 - 1, stats: { years, current: { gdp: 0, gtv: 0 } } }
+    const years = [1, 2, 3, 4, 5].map((year) => ({ year, gdp: year, gtv: year, population: 1, sufficiency: 1 }))
+    const current = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 }
+    const s0 = { ...initialState(P), cycle: 6 * 52 - 1, stats: { years, current } }
     const s = stepCycle(s0, P)
     expect(s.stats.years.map((y) => y.year)).toEqual([2, 3, 4, 5, 6])
   })
@@ -220,6 +239,84 @@ describe('統計', () => {
   it('貨幣總量為四個節點的貨幣加總', () => {
     expect(moneySupply(initialState(P))).toBe(20000)
     expect(moneySupply(stateWith({ hh: { money: 3 }, firm: { money: 4 } }))).toBe(20007)
+  })
+})
+
+describe('糧食充足率與人口增減', () => {
+  it('糧食充足率 = Σ補充實得 ÷ Σ補充需求;需求為 0 時為 100%', () => {
+    expect(foodSufficiency({ refillGot: 3, refillNeed: 4 })).toBe(0.75)
+    expect(foodSufficiency({ refillGot: 0, refillNeed: 0 })).toBe(1)
+  })
+
+  it.each([
+    [1.2, 5],
+    [1, 5],
+    [0.95, 4.5],
+    [0.9, 4],
+    [0.85, 3.5],
+    [0.8, 3],
+    [0.75, 1.5],
+    [0.7, 0],
+    [0.65, 0],
+    [0.6, 0],
+    [0.55, -1.5],
+    [0.5, -3],
+    [0.45, -4.5],
+    [0.4, -6],
+    [0.35, -8],
+    [0.3, -10],
+    [0.1, -10],
+  ])('充足率 %f → 年增減率 %f%%', (sufficiency, pct) => {
+    expect(growthRatePercent(sufficiency)).toBeCloseTo(pct, 10)
+  })
+
+  it.each([
+    [100, 1, 5],
+    [100, 0.5, -3],
+    [100, 0.2, -10],
+    [10, 1, 0], // 0.5 → 0(偶數)
+    [30, 1, 2], // 1.5 → 2(偶數)
+    [10, 0.8, 0], // 0.3 → 0:小人口被捨入吃掉
+  ])('人口 %i、充足率 %f → 增減 %i 人', (population, sufficiency, change) => {
+    expect(populationChange(population, sufficiency)).toBe(change)
+  })
+
+  it('每週累計補充需求與實得,並回傳體力明細', () => {
+    const s = stepCycle(stateWith({ hh: { stamina: 20, goods: 12 } }), P)
+    // 20→19,需求 5、補 2 → 21;送出 11 全數成交
+    expect(s.stats.current).toMatchObject({ refillGot: 2, refillNeed: 5 })
+    expect(s.staminaSteps).toEqual({ decay: 1, refill: 2, sent: 11, returned: 0 })
+  })
+
+  it('體力明細記下未賣出退回的體力', () => {
+    const s = stepCycle(stateWith({ laborMarket: { labor: 10, money: 300 } }), P)
+    expect(s.staminaSteps).toEqual({ decay: 1, refill: 0, sent: 12, returned: 2 })
+  })
+
+  it('第 52 週入帳後結算人口,年度表格記結算後的人口', () => {
+    const Q: SimParams = { ...P, initialPopulation: 100 }
+    const current = { gdp: 0, gtv: 0, refillGot: 100, refillNeed: 99 }
+    const s = stepCycle({ ...initialState(Q), cycle: 51, stats: { years: [], current } }, Q)
+    // 本週需求 1 → 100/100 = 100% → +5%
+    expect(s.hh.population).toBe(105)
+    expect(s.stats.years[0]).toMatchObject({ population: 105, sufficiency: 1 })
+    expect(s.dead).toBe(false)
+  })
+
+  it('其他週不結算人口', () => {
+    const Q: SimParams = { ...P, initialPopulation: 100 }
+    const current = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 99 }
+    const s = stepCycle({ ...initialState(Q), cycle: 50, stats: { years: [], current } }, Q)
+    expect(s.hh.population).toBe(100)
+  })
+
+  it('第 52 週因體力歸零死亡時不結算人口', () => {
+    const Q: SimParams = { ...P, initialPopulation: 100 }
+    const s0 = initialState(Q)
+    const current = { gdp: 0, gtv: 0, refillGot: 100, refillNeed: 100 }
+    const s = stepCycle({ ...s0, cycle: 51, hh: { ...s0.hh, stamina: 1 }, stats: { years: [], current } }, Q)
+    expect(s.dead).toBe(true)
+    expect(s.hh.population).toBe(100)
   })
 })
 
