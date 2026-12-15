@@ -4,11 +4,13 @@
  */
 
 export interface SimParams {
-  /** 最大體力 */
+  /** 家戶人口:勞動力 = 人口 × 交易體力 */
+  population: number
+  /** 最大體力(每人) */
   maxStamina: number
   /** 賣體力門檻:體力需大於此值才出售 */
   sellThreshold: number
-  /** 商品消耗比:幾個商品補 1 體力 */
+  /** 商品消耗比:每人幾個商品補 1 體力 */
   goodsPerStamina: number
   /** 勞動力產出比:1 勞動力產出幾個商品 */
   goodsPerLabor: number
@@ -21,15 +23,17 @@ export interface SimParams {
 }
 
 export const DEFAULT_PARAMS: SimParams = {
+  population: 100,
   maxStamina: 24,
   sellThreshold: 3,
   goodsPerStamina: 3,
   goodsPerLabor: 10,
-  firmGoods: 100,
-  goodsMarketGoods: 10000,
-  goodsMarketMoney: 100000,
-  laborMarketLabor: 1000,
-  laborMarketMoney: 100000,
+  // 市場與企業初始量 = 人口 1 時的平衡值 × 100,牌價與漲跌動態與人口 1 時相同
+  firmGoods: 10000,
+  goodsMarketGoods: 1000000,
+  goodsMarketMoney: 10000000,
+  laborMarketLabor: 100000,
+  laborMarketMoney: 10000000,
 }
 
 /** 1 年的交易週期數。 */
@@ -56,7 +60,8 @@ export interface Stats {
 export interface SimState {
   /** 已完成的交易週期數。 */
   cycle: number
-  hh: { stamina: number; goods: number; money: number }
+  /** 家戶:體力為每人體力,全家同步。 */
+  hh: { population: number; stamina: number; goods: number; money: number }
   firm: { goods: number; money: number; labor: number }
   goodsMarket: { goods: number; money: number }
   laborMarket: { labor: number; money: number }
@@ -69,7 +74,7 @@ export interface SimState {
 export function initialState(params: SimParams): SimState {
   return {
     cycle: 0,
-    hh: { stamina: params.maxStamina, goods: 0, money: 0 },
+    hh: { population: params.population, stamina: params.maxStamina, goods: 0, money: 0 },
     firm: { goods: params.firmGoods, money: 0, labor: 0 },
     goodsMarket: { goods: params.goodsMarketGoods, money: params.goodsMarketMoney },
     laborMarket: { labor: params.laborMarketLabor, money: params.laborMarketMoney },
@@ -160,6 +165,18 @@ function buy(m: Market, money: number): Fill {
   return { market: { stock: m.stock - qty, money: m.money + amount }, qty, amount }
 }
 
+/**
+ * 賣方以整份送出 lots 份、每份 lotSize 單位:只成交整份,不足一份的退回。
+ * lotSize = 1 時與 sell 相同。
+ */
+function sellInLots(m: Market, lots: number, lotSize: number): Fill & { lots: number } {
+  const p = dealPrice(m)
+  const soldLots = p === 0 ? 0 : Math.min(lots, Math.floor(m.money / (p * lotSize)))
+  const qty = soldLots * lotSize
+  const amount = qty * p
+  return { market: { stock: m.stock + qty, money: m.money - amount }, qty, amount, lots: soldLots }
+}
+
 export function stepCycle(state: SimState, params: SimParams): SimState {
   if (state.dead) return state
   const hh = { ...state.hh }
@@ -175,9 +192,10 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   if (!dead) {
     spent = hh.money
     hh.money = 0
-    const refill = Math.min(Math.floor(hh.goods / params.goodsPerStamina), params.maxStamina - hh.stamina)
+    const goodsPerRefill = params.goodsPerStamina * hh.population
+    const refill = Math.min(Math.floor(hh.goods / goodsPerRefill), params.maxStamina - hh.stamina)
     hh.stamina += refill
-    hh.goods -= refill * params.goodsPerStamina
+    hh.goods -= refill * goodsPerRefill
     if (hh.stamina > params.sellThreshold) {
       staminaSent = half(hh.stamina)
       hh.stamina -= staminaSent
@@ -201,8 +219,8 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   const purchase = buy(goodsMarket, spent)
   goodsMarket = purchase.market
 
-  // 勞動力市場:先賣
-  const laborSale = sell(laborMarket, staminaSent)
+  // 勞動力市場:先賣(勞動力 = 人口 × 交易體力,以人口為一份成交)
+  const laborSale = sellInLots(laborMarket, staminaSent, hh.population)
   laborMarket = laborSale.market
   // 再買
   const hire = buy(laborMarket, wage)
@@ -212,7 +230,7 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   firm.money += sale.amount
   firm.goods += goodsSent - sale.qty
   hh.money += laborSale.amount
-  hh.stamina += staminaSent - laborSale.qty
+  hh.stamina += staminaSent - laborSale.lots
   hh.goods += purchase.qty
   hh.money += spent - purchase.amount
   firm.labor += hire.qty

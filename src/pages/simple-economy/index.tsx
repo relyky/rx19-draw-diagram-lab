@@ -113,6 +113,7 @@ function NodeStates({ sim, prev }: { sim: SimState; prev: SimState }) {
     {
       title: '家戶',
       items: [
+        { label: '人口', now: sim.hh.population, before: prev.hh.population },
         { label: '體力', now: sim.hh.stamina, before: prev.hh.stamina },
         { label: '商品', now: sim.hh.goods, before: prev.hh.goods },
         { label: '貨幣', now: sim.hh.money, before: prev.hh.money },
@@ -185,6 +186,7 @@ function StatsTable({ sim }: { sim: SimState }) {
 }
 
 const PARAM_FIELDS: readonly { key: keyof SimParams; label: string; min: number }[] = [
+  { key: 'population', label: '人口', min: 1 },
   { key: 'maxStamina', label: '最大體力', min: 1 },
   { key: 'sellThreshold', label: '賣體力門檻', min: 0 },
   { key: 'goodsPerStamina', label: '商品消耗比', min: 1 },
@@ -270,7 +272,7 @@ function Overview() {
       <section className="se-section">
         <h3>節點屬性</h3>
         <dl className="se-kv">
-          <div><dt>家戶</dt><dd>體力、商品、貨幣</dd></div>
+          <div><dt>家戶</dt><dd>人口、體力、商品、貨幣</dd></div>
           <div><dt>企業</dt><dd>貨幣、勞動力、商品</dd></div>
           <div><dt>勞動力市場</dt><dd>勞動力、貨幣</dd></div>
           <div><dt>商品市場</dt><dd>商品、貨幣</dd></div>
