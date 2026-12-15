@@ -93,13 +93,14 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 1 週')
     expect(value(status(), '商品牌價')).toHaveTextContent('10.0000')
     expect(value(status(), '勞動力牌價')).toHaveTextContent('100.0000')
-    expect(value(status(), '貨幣總量')).toHaveTextContent('200000')
+    expect(value(status(), '貨幣總量')).toHaveTextContent(/^20000000$/)
+    expect(value(nodeState('家戶'), '人口')).toHaveTextContent(/^100$/)
     expect(value(nodeState('家戶'), '體力')).toHaveTextContent('24')
-    expect(value(nodeState('企業'), '商品')).toHaveTextContent(/^100$/)
-    expect(value(nodeState('商品市場'), '商品')).toHaveTextContent('10000')
-    expect(value(nodeState('商品市場'), '貨幣')).toHaveTextContent('100000')
-    expect(value(nodeState('勞動力市場'), '勞動力')).toHaveTextContent('1000')
-    expect(value(nodeState('勞動力市場'), '貨幣')).toHaveTextContent('100000')
+    expect(value(nodeState('企業'), '商品')).toHaveTextContent(/^10000$/)
+    expect(value(nodeState('商品市場'), '商品')).toHaveTextContent(/^1000000$/)
+    expect(value(nodeState('商品市場'), '貨幣')).toHaveTextContent(/^10000000$/)
+    expect(value(nodeState('勞動力市場'), '勞動力')).toHaveTextContent(/^100000$/)
+    expect(value(nodeState('勞動力市場'), '貨幣')).toHaveTextContent(/^10000000$/)
   })
 
   it('一個週期後結算,上升為綠、下降為紅', () => {
@@ -108,11 +109,54 @@ describe('SimpleEconomyPage 數量模擬', () => {
     advance(2100)
     expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 2 週')
     const hhMoney = value(nodeState('家戶'), '貨幣')
-    expect(hhMoney).toHaveTextContent('1200')
+    expect(hhMoney).toHaveTextContent(/^120000$/)
     expect(hhMoney).toHaveClass('se-up')
     expect(value(nodeState('家戶'), '體力')).toHaveClass('se-down')
     expect(value(status(), '貨幣總量')).not.toHaveClass('se-up')
     expect(value(status(), '貨幣總量')).not.toHaveClass('se-down')
+  })
+
+  it('數字在返的階段依模擬時鐘計數,暫停時停在當下的值', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    advance(1000)
+    expect(value(nodeState('家戶'), '貨幣')).toHaveTextContent(/^0$/)
+    advance(500)
+    // 返進行約一半:0 → 120000 之間(假時鐘以畫格推進,不是剛好 1500 毫秒)
+    const hhMoney = value(nodeState('家戶'), '貨幣')
+    const mid = Number(hhMoney.textContent)
+    expect(mid).toBeGreaterThan(90000)
+    expect(mid).toBeLessThan(120000)
+    expect(hhMoney).toHaveClass('se-up')
+    await user.click(screen.getByRole('button', { name: '暫停' }))
+    const frozen = value(nodeState('家戶'), '貨幣').textContent
+    advance(1000)
+    expect(value(nodeState('家戶'), '貨幣')).toHaveTextContent(frozen!)
+  })
+
+  it('體力分段計數:消耗時下數,送出後停在出售後的值', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(100)
+    expect(value(nodeState('家戶'), '體力')).toHaveClass('se-down')
+    advance(1400)
+    // 24 − 1 − ceil(23/2)=12,全數成交,沒有退回
+    expect(value(nodeState('家戶'), '體力')).toHaveTextContent(/^11$/)
+  })
+
+  it('家戶節點有體力條,初始為滿', () => {
+    render(<SimpleEconomyPage />)
+    const bar = within(diagram()).getByRole('button', { name: '家戶：節點' }).querySelector('.se-stamina-bar')
+    expect(bar).toHaveAttribute('data-ratio', '1.000')
+  })
+
+  it('頂部顯示今年糧食充足率;年度表格有年末人口與糧食充足率欄', () => {
+    render(<SimpleEconomyPage />)
+    expect(value(status(), '今年糧食充足率')).toHaveTextContent('100.0%')
+    const table = screen.getByRole('table', { name: 'GDP 與 GTV' })
+    expect(within(table).getByRole('columnheader', { name: '年末人口' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: '糧食充足率' })).toBeInTheDocument()
   })
 
   it('GDP / GTV 表格有今年累計中的一列', () => {
@@ -145,6 +189,29 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(value(nodeState('家戶'), '體力')).toHaveTextContent('30')
   })
 
+  it('初始人口可調整,重新開始後生效', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    const population = screen.getByLabelText('初始人口')
+    await user.clear(population)
+    await user.type(population, '7')
+    expect(value(nodeState('家戶'), '人口')).toHaveTextContent(/^100$/)
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    expect(value(nodeState('家戶'), '人口')).toHaveTextContent(/^7$/)
+  })
+
+  it('模擬參數分成初始值與規則兩組', () => {
+    render(<SimpleEconomyPage />)
+    const initial = screen.getByRole('group', { name: '初始值' })
+    const rule = screen.getByRole('group', { name: '規則' })
+    expect(within(initial).getByLabelText('初始人口')).toBeInTheDocument()
+    expect(within(initial).getByLabelText('勞動力市場初始貨幣')).toBeInTheDocument()
+    expect(within(rule).getByLabelText('最大體力')).toBeInTheDocument()
+    expect(within(rule).getByLabelText('勞動力產出比')).toBeInTheDocument()
+    expect(within(initial).getAllByRole('spinbutton')).toHaveLength(6)
+    expect(within(rule).getAllByRole('spinbutton')).toHaveLength(4)
+  })
+
   it('企業初始商品可調整,重新開始後生效', async () => {
     const user = userEvent.setup()
     render(<SimpleEconomyPage />)
@@ -165,7 +232,7 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(step).toBeEnabled()
     await user.click(step)
     expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 2 週')
-    expect(value(nodeState('家戶'), '貨幣')).toHaveTextContent('1200')
+    expect(value(nodeState('家戶'), '貨幣')).toHaveTextContent(/^120000$/)
     await user.click(step)
     expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 3 週')
   })
