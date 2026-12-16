@@ -200,6 +200,15 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(value(nodeState('家戶'), '人口')).toHaveTextContent(/^7$/)
   })
 
+  it('永續規則一組五個欄位,預設皆為 0(關閉)', () => {
+    render(<SimpleEconomyPage />)
+    const sustain = screen.getByRole('group', { name: '永續規則' })
+    const fields = within(sustain).getAllByRole('spinbutton')
+    expect(fields).toHaveLength(5)
+    for (const f of fields) expect(f).toHaveValue(0)
+    expect(within(sustain).getByLabelText('土地承載 K')).toBeInTheDocument()
+  })
+
   it('模擬參數分成初始值與規則兩組', () => {
     render(<SimpleEconomyPage />)
     const initial = screen.getByRole('group', { name: '初始值' })

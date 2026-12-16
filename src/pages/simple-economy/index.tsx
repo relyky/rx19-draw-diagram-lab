@@ -242,15 +242,20 @@ function StatsTable({ sim }: { sim: SimState }) {
   )
 }
 
-/** 初始值:只決定第 0 週的狀態;規則:整場模擬每週套用。 */
-type ParamGroup = 'initial' | 'rule'
+/** 初始值:只決定第 0 週的狀態;規則:整場模擬每週套用;永續規則:可選的穩定人口機制。 */
+type ParamGroup = 'initial' | 'rule' | 'sustain'
 
 const PARAM_GROUPS: readonly { id: ParamGroup; title: string; note: string }[] = [
   { id: 'initial', title: '初始值', note: '只決定開局狀態,開始後隨交易與年度結算變動。' },
   { id: 'rule', title: '規則', note: '整場模擬每週套用,過程中不變。開局時家戶體力為最大體力。' },
+  {
+    id: 'sustain',
+    title: '永續規則',
+    note: '填 0 為關閉,與原規則相同。建議值:恆定乘積市場 1、土地承載 150、饑荒減少人口 10、固定工時 8、存貨腐壞 10。',
+  },
 ]
 
-const PARAM_FIELDS: readonly { key: keyof SimParams; label: string; min: number; group: ParamGroup }[] = [
+const PARAM_FIELDS: readonly { key: keyof SimParams; label: string; min: number; max?: number; group: ParamGroup }[] = [
   { key: 'initialPopulation', label: '初始人口', min: 1, group: 'initial' },
   { key: 'firmGoods', label: '企業初始商品', min: 0, group: 'initial' },
   { key: 'goodsMarketGoods', label: '商品市場初始商品', min: 0, group: 'initial' },
@@ -261,6 +266,11 @@ const PARAM_FIELDS: readonly { key: keyof SimParams; label: string; min: number;
   { key: 'sellThreshold', label: '賣體力門檻', min: 0, group: 'rule' },
   { key: 'goodsPerStamina', label: '商品消耗比', min: 1, group: 'rule' },
   { key: 'goodsPerLabor', label: '勞動力產出比', min: 0, group: 'rule' },
+  { key: 'constantProductMarket', label: '恆定乘積市場(0 關 / 1 開)', min: 0, max: 1, group: 'sustain' },
+  { key: 'landCapacity', label: '土地承載 K', min: 0, group: 'sustain' },
+  { key: 'famineDieOffPercent', label: '饑荒每週減少人口 %', min: 0, max: 100, group: 'sustain' },
+  { key: 'fixedWorkStamina', label: '固定工時(每週出售體力)', min: 0, group: 'sustain' },
+  { key: 'spoilagePercent', label: '存貨每週腐壞 %', min: 0, max: 100, group: 'sustain' },
 ]
 
 type Draft = Record<keyof SimParams, string>
@@ -274,7 +284,7 @@ function fromDraft(d: Draft): SimParams {
   const out = { ...DEFAULT_PARAMS }
   for (const f of PARAM_FIELDS) {
     const n = Math.floor(Number(d[f.key]))
-    out[f.key] = Number.isFinite(n) ? Math.max(f.min, n) : DEFAULT_PARAMS[f.key]
+    out[f.key] = Number.isFinite(n) ? Math.min(f.max ?? Infinity, Math.max(f.min, n)) : DEFAULT_PARAMS[f.key]
   }
   return out
 }
@@ -293,6 +303,7 @@ function ParamsForm({ draft, onChange }: { draft: Draft; onChange: (d: Draft) =>
                 <input
                   type="number"
                   min={f.min}
+                  max={f.max}
                   step={1}
                   value={draft[f.key]}
                   onChange={(e) => onChange({ ...draft, [f.key]: e.target.value })}

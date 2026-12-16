@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PARAMS,
+  SUSTAIN_OFF,
+  SUSTAIN_RECOMMENDED,
   foodSufficiency,
   formatTime,
   growthRatePercent,
@@ -24,6 +26,7 @@ const P: SimParams = {
   goodsMarketMoney: 10000,
   laborMarketLabor: 100,
   laborMarketMoney: 10000,
+  ...SUSTAIN_OFF,
 }
 
 /** 以預設初始值為底,覆寫部分屬性。 */
@@ -182,6 +185,11 @@ describe('initialState', () => {
       goodsMarketMoney: 10000000,
       laborMarketLabor: 100000,
       laborMarketMoney: 10000000,
+      constantProductMarket: 0,
+      landCapacity: 0,
+      famineDieOffPercent: 0,
+      fixedWorkStamina: 0,
+      spoilagePercent: 0,
     })
   })
 
@@ -335,5 +343,90 @@ describe('formatTime', () => {
     [52, '第 2 年 Q1 第 1 週'],
   ])('週期索引 %i → %s', (cycle, label) => {
     expect(formatTime(cycle)).toBe(label)
+  })
+})
+
+describe('永續規則', () => {
+  it('恆定乘積市場:賣 q 得 floor(貨幣×q÷(貨物+q)),牌價取整為 0 時照樣成交', () => {
+    const Q: SimParams = { ...P, constantProductMarket: 1 }
+    // 商品市場 48 元對 119296 商品:原規則牌價取整為 0、不成交
+    const s0 = stateWith({ hh: { money: 1000 }, firm: { goods: 0 }, goodsMarket: { goods: 119296, money: 48 } })
+    expect(stepCycle(s0, P).hh.goods).toBe(0)
+    const s = stepCycle(s0, Q)
+    // 買:floor(119296 × 1000 ÷ (48 + 1000)) = 113832
+    expect(s.hh.goods).toBe(113832)
+    expect(s.goodsMarket).toEqual({ goods: 119296 - 113832, money: 1048 })
+  })
+
+  it('恆定乘積市場:第一週企業賣 10 商品、家戶賣 12 體力', () => {
+    const Q: SimParams = { ...P, constantProductMarket: 1 }
+    const s = stepCycle(initialState(Q), Q)
+    // 銷售:floor(10000 × 10 ÷ 110) = 909;勞動力出售:floor(10000 × 12 ÷ 112) = 1071
+    expect(s.firm.money).toBe(909)
+    expect(s.hh.money).toBe(1071)
+    expect(s.goodsMarket).toEqual({ goods: 110, money: 10000 - 909 })
+    expect(s.laborMarket).toEqual({ labor: 112, money: 10000 - 1071 })
+  })
+
+  it('土地承載:產出 = floor(勞動力 × 產出比 × K ÷ (K + 人口))', () => {
+    const Q: SimParams = { ...P, initialPopulation: 50, landCapacity: 150 }
+    const s0 = initialState(Q)
+    const s = stepCycle({ ...s0, firm: { ...s0.firm, goods: 0, labor: 7 } }, Q)
+    // 7 × 10 × 150 ÷ 200 = 52.5 → 52
+    expect(s.firm.goods).toBe(52)
+  })
+
+  it('饑荒逐步死亡:體力歸零時人口減少 ceil(人口×%)、體力回到 1,不死亡', () => {
+    const Q: SimParams = { ...P, initialPopulation: 100, famineDieOffPercent: 10 }
+    const s0 = initialState(Q)
+    const s = stepCycle({ ...s0, hh: { ...s0.hh, stamina: 1 } }, Q)
+    expect(s.dead).toBe(false)
+    expect(s.hh.population).toBe(90)
+    expect(s.hh.stamina).toBe(1)
+  })
+
+  it('饑荒逐步死亡:剩 1 人時仍會死亡', () => {
+    const Q: SimParams = { ...P, initialPopulation: 1, famineDieOffPercent: 10 }
+    const s0 = initialState(Q)
+    expect(stepCycle({ ...s0, hh: { ...s0.hh, stamina: 1 } }, Q).dead).toBe(true)
+  })
+
+  it('固定工時:每週出售固定體力,低於門檻也照常出售,至少留 1', () => {
+    const Q: SimParams = { ...P, fixedWorkStamina: 8 }
+    const s0 = initialState(Q)
+    expect(stepCycle(s0, Q).staminaSteps.sent).toBe(8)
+    // 體力 3(低於門檻 4)扣 1 後為 2,可出售 1
+    expect(stepCycle({ ...s0, hh: { ...s0.hh, stamina: 3 } }, Q).staminaSteps.sent).toBe(1)
+  })
+
+  it('存貨腐壞:家戶商品每週減少 floor(商品×%)', () => {
+    const Q: SimParams = { ...P, spoilagePercent: 10 }
+    const s0 = stateWith({ hh: { stamina: 24, goods: 1005 } })
+    // 體力 24−1=23,補 1 體力用 5 商品 → 1000,腐壞 100 → 900
+    expect(stepCycle(s0, Q).hh.goods).toBe(900)
+  })
+
+  it('全部關閉時與原規則完全相同', () => {
+    let a = initialState(DEFAULT_PARAMS)
+    let b = initialState({ ...DEFAULT_PARAMS, ...SUSTAIN_OFF })
+    for (let i = 0; i < 20 * 52; i++) {
+      a = stepCycle(a, DEFAULT_PARAMS)
+      b = stepCycle(b, { ...DEFAULT_PARAMS, ...SUSTAIN_OFF })
+    }
+    expect(b).toEqual(a)
+  })
+
+  it('建議值:預設參數下人口 100 年後仍在,且最後 50 年都在 200 到 350 人之間', () => {
+    const Q: SimParams = { ...DEFAULT_PARAMS, ...SUSTAIN_RECOMMENDED }
+    let s = initialState(Q)
+    const pops: number[] = []
+    for (let y = 1; y <= 100; y++) {
+      for (let w = 0; w < 52; w++) s = stepCycle(s, Q)
+      pops.push(s.hh.population)
+    }
+    expect(s.dead).toBe(false)
+    const tail = pops.slice(50)
+    expect(Math.min(...tail)).toBeGreaterThanOrEqual(200)
+    expect(Math.max(...tail)).toBeLessThanOrEqual(350)
   })
 })
