@@ -78,7 +78,12 @@ function priceOf(money: number, stock: number): number {
   return stock > 0 ? Number(postedPrice(money, stock).toFixed(4)) : NaN
 }
 
-function formatPrice(p: number): string {
+/** 家戶每人平均商品:商品 ÷ 人口;人口為 0 時無意義(NaN,顯示「—」)。 */
+function goodsPerCapita(s: SimState): number {
+  return s.hh.population > 0 ? Number((s.hh.goods / s.hh.population).toFixed(4)) : NaN
+}
+
+function formatDecimal(p: number): string {
   return Number.isFinite(p) ? p.toFixed(4) : '—'
 }
 
@@ -139,9 +144,10 @@ function StatusBar({ tl }: { tl: Timeline }) {
         <Readings
           tl={tl}
           items={[
-            reading('商品牌價', tl, goodsPrice, { format: formatPrice }),
-            reading('勞動力牌價', tl, laborPrice, { format: formatPrice }),
+            reading('商品牌價', tl, goodsPrice, { format: formatDecimal }),
+            reading('勞動力牌價', tl, laborPrice, { format: formatDecimal }),
             reading('貨幣總量', tl, moneySupply),
+            reading('家戶平均商品', tl, goodsPerCapita, { format: formatDecimal }),
           ]}
         />
         <div>

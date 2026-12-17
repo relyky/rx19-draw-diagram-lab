@@ -124,6 +124,7 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(value(status(), '商品牌價')).toHaveTextContent('10.0000')
     expect(value(status(), '勞動力牌價')).toHaveTextContent('100.0000')
     expect(value(status(), '貨幣總量')).toHaveTextContent(/^20000000$/)
+    expect(value(status(), '家戶平均商品')).toHaveTextContent(/^0\.0000$/)
     expect(value(nodeState('家戶'), '人口')).toHaveTextContent(/^100$/)
     expect(value(nodeState('家戶'), '體力')).toHaveTextContent('24')
     expect(value(nodeState('企業'), '商品')).toHaveTextContent(/^10000$/)
@@ -163,6 +164,15 @@ describe('SimpleEconomyPage 數量模擬', () => {
     const frozen = value(nodeState('家戶'), '貨幣').textContent
     advance(1000)
     expect(value(nodeState('家戶'), '貨幣')).toHaveTextContent(frozen!)
+  })
+
+  it('家戶平均商品 = 家戶商品 ÷ 人口,顯示到小數點後 4 位', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(2100)
+    const goods = Number(value(nodeState('家戶'), '商品').textContent)
+    const pop = Number(value(nodeState('家戶'), '人口').textContent)
+    expect(value(status(), '家戶平均商品')).toHaveTextContent((goods / pop).toFixed(4))
   })
 
   it('體力分段計數:消耗時下數,送出後停在出售後的值', () => {
