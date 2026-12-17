@@ -20,7 +20,36 @@ export interface SimParams {
   goodsMarketMoney: number
   laborMarketLabor: number
   laborMarketMoney: number
+  // ── 永續規則:皆為 0 時與原規則相同 ──
+  /** 恆定乘積市場:0 = 原規則(牌價取整成交),1 = 恆定乘積(貨幣 × 貨物 = 定值) */
+  constantProductMarket: number
+  /** 土地承載 K:企業產出 × K ÷ (K + 人口);0 = 關閉 */
+  landCapacity: number
+  /** 饑荒每週減少人口 %:體力歸零時人口減少此比例、體力回到 1;0 = 關閉(全家死亡) */
+  famineDieOffPercent: number
+  /** 固定工時:每週固定出售的體力(至少留 1);0 = 關閉(依賣體力門檻賣一半) */
+  fixedWorkStamina: number
+  /** 存貨腐壞 %:家戶商品每週損耗此比例;0 = 關閉 */
+  spoilagePercent: number
 }
+
+/** 永續規則全部關閉。 */
+export const SUSTAIN_OFF = {
+  constantProductMarket: 0,
+  landCapacity: 0,
+  famineDieOffPercent: 0,
+  fixedWorkStamina: 0,
+  spoilagePercent: 0,
+} as const satisfies Partial<SimParams>
+
+/** 實測可長期穩定人口的一組永續規則(預設其他參數下,人口穩定在約 270 人)。 */
+export const SUSTAIN_RECOMMENDED = {
+  constantProductMarket: 1,
+  landCapacity: 150,
+  famineDieOffPercent: 10,
+  fixedWorkStamina: 8,
+  spoilagePercent: 10,
+} as const satisfies Partial<SimParams>
 
 export const DEFAULT_PARAMS: SimParams = {
   initialPopulation: 100,
@@ -34,6 +63,7 @@ export const DEFAULT_PARAMS: SimParams = {
   goodsMarketMoney: 10000000,
   laborMarketLabor: 100000,
   laborMarketMoney: 10000000,
+  ...SUSTAIN_OFF,
 }
 
 /** 1 年的交易週期數。 */
@@ -217,6 +247,25 @@ interface Fill {
   amount: number
 }
 
+/**
+ * 恆定乘積市場(貨幣 × 貨物 ≈ 定值):
+ * 賣出 q 單位收到 floor(貨幣 × q ÷ (貨物 + q)),全數成交;
+ * 送出 m 貨幣買到 floor(貨物 × m ÷ (貨幣 + m)),買不到任何一單位時全數找零。
+ * 價格永遠大於 0,市場不會被買空,也不會因牌價取整為 0 而停止交易。
+ */
+function cpSell(m: Market, q: number): Fill {
+  if (q <= 0) return { market: m, qty: 0, amount: 0 }
+  const amount = Math.floor((m.money * q) / (m.stock + q))
+  return { market: { stock: m.stock + q, money: m.money - amount }, qty: q, amount }
+}
+
+function cpBuy(m: Market, money: number): Fill {
+  if (money <= 0) return { market: m, qty: 0, amount: 0 }
+  const qty = Math.floor((m.stock * money) / (m.money + money))
+  const amount = qty > 0 ? money : 0
+  return { market: { stock: m.stock - qty, money: m.money + amount }, qty, amount }
+}
+
 /** 賣方送出 q 單位貨物。 */
 function sell(m: Market, q: number): Fill {
   const p = dealPrice(m)
@@ -252,8 +301,17 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   let goodsMarket: Market = { stock: state.goodsMarket.goods, money: state.goodsMarket.money }
   let laborMarket: Market = { stock: state.laborMarket.labor, money: state.laborMarket.money }
 
+  const cp = params.constantProductMarket > 0
+
   // 家戶
   hh.stamina -= 1
+  // 永續規則:饑荒逐步減少人口,而非全家死亡
+  let famineDeaths = 0
+  if (params.famineDieOffPercent > 0 && hh.stamina <= 0 && hh.population > 1) {
+    famineDeaths = Math.min(hh.population - 1, Math.max(1, Math.ceil((hh.population * params.famineDieOffPercent) / 100)))
+    hh.population -= famineDeaths
+    hh.stamina = 1
+  }
   const dead = hh.stamina <= 0
   let spent = 0
   let staminaSent = 0
@@ -267,15 +325,27 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     refill = Math.min(Math.floor(hh.goods / goodsPerRefill), refillNeed)
     hh.stamina += refill
     hh.goods -= refill * goodsPerRefill
-    if (hh.stamina > params.sellThreshold) {
+    if (params.fixedWorkStamina > 0) {
+      // 永續規則:固定工時,飢餓時也照常工作(至少留 1 體力)
+      staminaSent = Math.max(0, Math.min(params.fixedWorkStamina, hh.stamina - 1))
+      hh.stamina -= staminaSent
+    } else if (hh.stamina > params.sellThreshold) {
       staminaSent = half(hh.stamina)
       hh.stamina -= staminaSent
     }
   }
+  // 永續規則:家戶存貨腐壞
+  if (params.spoilagePercent > 0) {
+    hh.goods -= Math.floor((hh.goods * params.spoilagePercent) / 100)
+  }
 
   // 企業
   const goodsSent = firm.goods
-  firm.goods = firm.labor * params.goodsPerLabor
+  // 永續規則:土地承載,人口越多每單位勞動力產出越少(報酬遞減)
+  firm.goods =
+    params.landCapacity > 0
+      ? Math.floor((firm.labor * params.goodsPerLabor * params.landCapacity) / (params.landCapacity + state.hh.population))
+      : firm.labor * params.goodsPerLabor
   firm.labor = 0
   let wage = 0
   if (state.firm.labor === 0 && firm.money > 0) {
@@ -284,17 +354,19 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   }
 
   // 商品市場:先賣
-  const sale = sell(goodsMarket, goodsSent)
+  const sale = cp ? cpSell(goodsMarket, goodsSent) : sell(goodsMarket, goodsSent)
   goodsMarket = sale.market
   // 再買
-  const purchase = buy(goodsMarket, spent)
+  const purchase = cp ? cpBuy(goodsMarket, spent) : buy(goodsMarket, spent)
   goodsMarket = purchase.market
 
   // 勞動力市場:先賣(勞動力 = 人口 × 交易體力,以人口為一份成交)
-  const laborSale = sellInLots(laborMarket, staminaSent, hh.population)
+  const laborSale = cp
+    ? { ...cpSell(laborMarket, staminaSent * hh.population), lots: staminaSent }
+    : sellInLots(laborMarket, staminaSent, hh.population)
   laborMarket = laborSale.market
   // 再買
-  const hire = buy(laborMarket, wage)
+  const hire = cp ? cpBuy(laborMarket, wage) : buy(laborMarket, wage)
   laborMarket = hire.market
 
   // 返:入帳
