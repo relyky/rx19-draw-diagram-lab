@@ -8,8 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest",
-    "test:run": "vitest run"
+    "test": "node scripts/vitest.mjs",
+    "test:run": "node scripts/vitest.mjs run"
   },
   "dependencies": {
     "@xstate/react": "^6.1.0",
