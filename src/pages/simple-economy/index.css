@@ -377,6 +377,16 @@
   margin: 0;
   text-align: right;
 }
+/* 模型說明卡片較寬:名稱欄固定寬度,屬性緊接其後靠左 */
+.se-model .se-kv > div {
+  justify-content: flex-start;
+}
+.se-model .se-kv dt {
+  flex-basis: 6em;
+}
+.se-model .se-kv dd {
+  text-align: left;
+}
 .se-kv-lined {
   border-top: 1px solid var(--se-line);
 }
