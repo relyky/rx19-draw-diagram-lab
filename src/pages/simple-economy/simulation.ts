@@ -306,9 +306,8 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   // 家戶
   hh.stamina -= 1
   // 永續規則:饑荒逐步減少人口,而非全家死亡
-  let famineDeaths = 0
   if (params.famineDieOffPercent > 0 && hh.stamina <= 0 && hh.population > 1) {
-    famineDeaths = Math.min(hh.population - 1, Math.max(1, Math.ceil((hh.population * params.famineDieOffPercent) / 100)))
+    const famineDeaths = Math.min(hh.population - 1, Math.max(1, Math.ceil((hh.population * params.famineDieOffPercent) / 100)))
     hh.population -= famineDeaths
     hh.stamina = 1
   }

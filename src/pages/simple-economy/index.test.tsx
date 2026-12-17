@@ -5,12 +5,17 @@ import SimpleEconomyPage from './index'
 import { FLOWS, LEG_MS, TRANSACTIONS, tokensAt } from './simpleEconomyDiagram'
 
 const diagram = () => screen.getByRole('img', { name: '簡化經濟循環流量模型圖' })
-const panel = () => screen.getByRole('complementary', { name: '資訊面板' })
+const drawer = () => screen.getByRole('complementary', { name: '詳細說明' })
+const queryDrawer = () => screen.queryByRole('complementary', { name: '詳細說明' })
+const modelCard = () => screen.getByRole('region', { name: '模型說明' })
 
 describe('SimpleEconomyPage', () => {
-  it('預設顯示全圖資訊', () => {
+  it('預設沒有 drawer;模型說明卡片位於模擬參數之後', () => {
     render(<SimpleEconomyPage />)
-    expect(within(panel()).getByRole('heading', { name: '簡化經濟循環模型' })).toBeInTheDocument()
+    expect(queryDrawer()).not.toBeInTheDocument()
+    expect(within(modelCard()).getByRole('heading', { name: '簡化經濟循環模型' })).toBeInTheDocument()
+    const params = screen.getByRole('region', { name: '模擬參數' })
+    expect(params.compareDocumentPosition(modelCard()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('圖面有 4 個節點與 8 條流線', () => {
@@ -20,26 +25,51 @@ describe('SimpleEconomyPage', () => {
     expect(diagram().querySelectorAll('g.se-flow')).toHaveLength(8)
   })
 
-  it('點選節點後面板顯示該節點說明,點空白處回到全圖資訊', async () => {
+  it('點選節點開啟 drawer 顯示說明,開著時點另一個流線就地換內容', async () => {
     const user = userEvent.setup()
     render(<SimpleEconomyPage />)
     await user.click(within(diagram()).getByRole('button', { name: '企業：節點' }))
-    expect(within(panel()).getByRole('heading', { name: '企業' })).toBeInTheDocument()
-    expect(within(panel()).getByText('節點・企業')).toBeInTheDocument()
+    expect(within(drawer()).getByRole('heading', { name: '企業' })).toBeInTheDocument()
+    expect(within(drawer()).getByText('節點・企業')).toBeInTheDocument()
 
-    await user.click(diagram())
-    expect(within(panel()).getByRole('heading', { name: '簡化經濟循環模型' })).toBeInTheDocument()
+    await user.click(within(diagram()).getByRole('button', { name: /^消費支出：貨幣流/ }))
+    expect(within(drawer()).getByRole('heading', { name: '消費支出' })).toBeInTheDocument()
+    expect(within(drawer()).getByText('家戶 → 商品市場')).toBeInTheDocument()
+    expect(screen.getAllByRole('complementary', { name: '詳細說明' })).toHaveLength(1)
+    expect(within(drawer()).queryByRole('button', { name: '← 返回全圖資訊' })).not.toBeInTheDocument()
   })
 
-  it('點選流線後面板顯示該流線說明,按返回回到全圖資訊', async () => {
+  it('按 ✕ 關閉 drawer', async () => {
     const user = userEvent.setup()
     render(<SimpleEconomyPage />)
-    await user.click(within(diagram()).getByRole('button', { name: /^消費支出：貨幣流/ }))
-    expect(within(panel()).getByRole('heading', { name: '消費支出' })).toBeInTheDocument()
-    expect(within(panel()).getByText('家戶 → 商品市場')).toBeInTheDocument()
+    await user.click(within(diagram()).getByRole('button', { name: '企業：節點' }))
+    await user.click(within(drawer()).getByRole('button', { name: '關閉說明' }))
+    expect(queryDrawer()).not.toBeInTheDocument()
+  })
 
-    await user.click(within(panel()).getByRole('button', { name: '← 返回全圖資訊' }))
-    expect(within(panel()).getByRole('heading', { name: '簡化經濟循環模型' })).toBeInTheDocument()
+  it('點圖的空白處關閉 drawer', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    await user.click(within(diagram()).getByRole('button', { name: '企業：節點' }))
+    await user.click(diagram())
+    expect(queryDrawer()).not.toBeInTheDocument()
+  })
+
+  it('按 Esc 關閉 drawer', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    await user.click(within(diagram()).getByRole('button', { name: '企業：節點' }))
+    await user.keyboard('{Escape}')
+    expect(queryDrawer()).not.toBeInTheDocument()
+  })
+
+  it('模型說明卡片在 drawer 開關時都一直顯示', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    await user.click(within(diagram()).getByRole('button', { name: '企業：節點' }))
+    expect(modelCard()).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(modelCard()).toBeInTheDocument()
   })
 
   it('鍵盤 Enter 可選取節點', async () => {
@@ -47,7 +77,7 @@ describe('SimpleEconomyPage', () => {
     render(<SimpleEconomyPage />)
     within(diagram()).getByRole('button', { name: '家戶：節點' }).focus()
     await user.keyboard('{Enter}')
-    expect(within(panel()).getByRole('heading', { name: '家戶' })).toBeInTheDocument()
+    expect(within(drawer()).getByRole('heading', { name: '家戶' })).toBeInTheDocument()
   })
 
   it('播放／暫停按鈕切換文字與狀態', async () => {
@@ -229,6 +259,19 @@ describe('SimpleEconomyPage 數量模擬', () => {
     await user.type(firmGoods, '5')
     await user.click(screen.getByRole('button', { name: '重新開始' }))
     expect(value(nodeState('企業'), '商品')).toHaveTextContent(/^5$/)
+  })
+
+  it('drawer 開著時模擬持續進行,工具列仍可操作', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    await user.click(within(diagram()).getByRole('button', { name: '企業：節點' }))
+    advance(2100)
+    expect(drawer()).toBeInTheDocument()
+    expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 2 週')
+    await user.click(screen.getByRole('button', { name: '暫停' }))
+    expect(screen.getByText('已暫停')).toBeInTheDocument()
+    expect(drawer()).toBeInTheDocument()
   })
 
   it('步進只在暫停時可按,每按一次前進一週', async () => {

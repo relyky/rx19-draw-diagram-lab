@@ -42,15 +42,15 @@
       "id": "drawer-layout",
       "issue": 32,
       "title": "詳細說明改用 drawer，模型說明移到主欄最下方",
-      "status": "todo",
+      "status": "done",
       "acceptance": [
-        { "text": "「全圖資訊」改為主欄最下方的「模型說明」卡片（模擬參數之後），預設展開", "done": false },
-        { "text": "點選節點／流線時，右側滑出 overlay drawer（約 360px），無遮罩、不擠壓主欄；窄螢幕滿版", "done": false },
-        { "text": "Drawer 非 modal：模擬繼續跑，圖與其他控制項仍可操作；點別的項目就地換內容", "done": false },
-        { "text": "三種關閉方式：✕ 按鈕、點圖的空白處、Esc；移除「← 返回全圖資訊」按鈕", "done": false },
-        { "text": "主欄 `max-width: 1200px` 置中", "done": false },
-        { "text": "頁首提示改為「點選節點或流線查看說明」，圖下註腳改為「點選空白處或按 Esc 關閉說明」", "done": false },
-        { "text": "Drawer 內容只放既有靜態說明，不加即時數值", "done": false }
+        { "text": "「全圖資訊」改為主欄最下方的「模型說明」卡片（模擬參數之後），預設展開", "done": true },
+        { "text": "點選節點／流線時，右側滑出 overlay drawer（約 360px），無遮罩、不擠壓主欄；窄螢幕滿版", "done": true },
+        { "text": "Drawer 非 modal：模擬繼續跑，圖與其他控制項仍可操作；點別的項目就地換內容", "done": true },
+        { "text": "三種關閉方式：✕ 按鈕、點圖的空白處、Esc；移除「← 返回全圖資訊」按鈕", "done": true },
+        { "text": "主欄 `max-width: 1200px` 置中", "done": true },
+        { "text": "頁首提示改為「點選節點或流線查看說明」，圖下註腳改為「點選空白處或按 Esc 關閉說明」", "done": true },
+        { "text": "Drawer 內容只放既有靜態說明，不加即時數值", "done": true }
       ]
     }
   ]

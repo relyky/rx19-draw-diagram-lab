@@ -28,7 +28,7 @@ import {
 import type { FlowKind, ItemId, Token } from './simpleEconomyDiagram'
 import './index.css'
 
-const FOOTNOTE = '圓點＝貨幣　方塊＝商品　菱形＝勞動力　｜　點選空白處可回到全圖資訊'
+const FOOTNOTE = '圓點＝貨幣　方塊＝商品　菱形＝勞動力　｜　點選空白處或按 Esc 關閉說明'
 
 /** 分頁切回來時,單一畫格最多推進的毫秒數。 */
 const MAX_FRAME_MS = 100
@@ -343,10 +343,11 @@ function StaminaBar({ x, y, width, counted, max }: { x: number; y: number; width
   )
 }
 
-function Overview() {
+/** 主欄最下方的模型說明卡片:一直顯示。 */
+function ModelCard() {
   return (
-    <>
-      <div className="se-kicker">全圖資訊</div>
+    <section className="se-card se-card-gap se-model" aria-label="模型說明">
+      <div className="se-kicker">模型說明</div>
       <h2>簡化經濟循環模型</h2>
       <p className="se-desc">家戶與企業透過商品市場、勞動力市場交換，形成商品流、勞動力流與貨幣流。</p>
 
@@ -374,18 +375,21 @@ function Overview() {
           <div><dt>商品市場</dt><dd>商品、貨幣</dd></div>
         </dl>
       </section>
-    </>
+    </section>
   )
 }
 
-function DetailPanel({ id, onBack }: { id: ItemId; onBack: () => void }) {
+/** 點選節點或流線時從右側滑出的說明;非 modal,不擋圖與控制項。 */
+function DetailDrawer({ id, onClose }: { id: ItemId; onClose: () => void }) {
   const d = DETAILS[id]
   return (
-    <>
-      <button type="button" className="se-btn" onClick={onBack}>
-        ← 返回全圖資訊
-      </button>
-      <div className="se-kicker se-kicker-gap">{d.kind}</div>
+    <aside className="se-drawer" aria-label="詳細說明">
+      <div className="se-drawer-head">
+        <div className="se-kicker">{d.kind}</div>
+        <button type="button" className="se-btn se-btn-close" aria-label="關閉說明" onClick={onClose}>
+          ✕
+        </button>
+      </div>
       <h2 className="se-detail-title">{d.title}</h2>
       <div className="se-sub">{d.sub}</div>
       <p className="se-desc se-desc-gap">{d.desc}</p>
@@ -397,7 +401,7 @@ function DetailPanel({ id, onBack }: { id: ItemId; onBack: () => void }) {
           </div>
         ))}
       </dl>
-    </>
+    </aside>
   )
 }
 
@@ -429,7 +433,16 @@ function SimpleEconomyPage() {
     },
   })
   const clear = () => setSelected(null)
-  const dimmed = (id: ItemId) => selected !== null && selected !== id
+  const drawerOpen = selected !== null
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setSelected(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [drawerOpen])
+  const dimmed = (id: ItemId) => drawerOpen && selected !== id
 
   return (
     <div className="se-page">
@@ -438,7 +451,7 @@ function SimpleEconomyPage() {
           <h1>經濟循環模擬｜簡化模型</h1>
           <div className="se-sub">四個節點、八條流線（商品流、勞動力流、貨幣流）；四筆交易同時進行</div>
         </div>
-        <div className="se-hint">點選圖中的節點或流線，右側查看詳細資訊</div>
+        <div className="se-hint">點選節點或流線查看說明</div>
       </header>
 
       <div className="se-body">
@@ -570,17 +583,17 @@ function SimpleEconomyPage() {
             <StatsTable sim={sim} />
           </div>
 
-          <div className="se-card se-card-gap">
+          <section className="se-card se-card-gap" aria-label="模擬參數">
             <h2 className="se-card-title">模擬參數</h2>
             <p className="se-sub">按「重新開始」才生效,執行中不更新。</p>
             <ParamsForm draft={draft} onChange={setDraft} />
-          </div>
-        </main>
+          </section>
 
-        <aside className="se-aside" aria-label="資訊面板">
-          {selected === null ? <Overview /> : <DetailPanel id={selected} onBack={clear} />}
-        </aside>
+          <ModelCard />
+        </main>
       </div>
+
+      {selected !== null && <DetailDrawer id={selected} onClose={clear} />}
     </div>
   )
 }

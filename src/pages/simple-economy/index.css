@@ -77,13 +77,10 @@
 /* 版面 */
 .se-body {
   flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
 }
 .se-main {
-  flex: 999 1 560px;
-  min-width: 0;
+  max-width: 1200px;
+  margin: 0 auto;
   padding: 32px;
 }
 .se-card {
@@ -92,13 +89,47 @@
   border-radius: 14px;
   padding: 24px;
 }
-.se-aside {
-  flex: 0 1 360px;
-  min-width: 280px;
-  padding: 32px 28px;
+/* 說明 drawer:overlay、無遮罩、不擠壓主欄;非 modal */
+.se-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  width: 360px;
+  max-width: 100%;
+  padding: 24px 28px 32px;
   background: var(--se-card);
   border-left: 1px solid var(--se-line);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
   overflow: auto;
+  animation: se-drawer-in 200ms ease-out;
+}
+@keyframes se-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .se-drawer {
+    animation: none;
+  }
+}
+@media (max-width: 600px) {
+  .se-drawer {
+    width: 100%;
+    border-left: 0;
+  }
+}
+.se-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.se-page .se-btn-close {
+  padding: 4px 10px;
+  line-height: 1.2;
 }
 
 /* 控制列 */
@@ -259,24 +290,22 @@
   margin-top: 12px;
 }
 
-/* 資訊面板 */
+/* 模型說明卡片與說明 drawer 內文 */
 .se-kicker {
   font-size: 13px;
   color: var(--se-sub);
 }
-.se-kicker-gap {
-  margin-top: 24px;
-}
-.se-aside h2 {
+.se-model h2,
+.se-drawer h2 {
   margin: 6px 0 12px;
   font-size: 20px;
   line-height: 1.3;
 }
-.se-aside h2.se-detail-title {
+.se-drawer h2.se-detail-title {
   margin: 6px 0 4px;
   font-size: 22px;
 }
-.se-aside .se-detail-title + .se-sub {
+.se-drawer .se-detail-title + .se-sub {
   font-size: 14px;
 }
 .se-desc {
@@ -294,6 +323,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 24px;
+}
+.se-model .se-stats {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 .se-stats > div {
   padding: 14px;
