@@ -1,0 +1,57 @@
+{
+  "tasks": [
+    {
+      "id": "initial-animation",
+      "issue": 26,
+      "title": "初版示意動畫",
+      "status": "done",
+      "acceptance": []
+    },
+    {
+      "id": "quantity-simulation",
+      "issue": 27,
+      "title": "數量模擬",
+      "status": "done",
+      "acceptance": [
+        { "text": "初始值與 §3 一致,商品牌價顯示 `10.0000`、勞動力牌價顯示 `100.0000`", "done": true },
+        { "text": "`stepCycle` 單元測試涵蓋:銀行家捨入、`ceil(x/2)`、未賣出、找零、同市場先賣後買、入帳下週期才可用、家戶死亡", "done": true },
+        { "text": "時間以「第 Y 年 Q 季 第 W 週」顯示,52 週換年", "done": true },
+        { "text": "GDP / GTV 表格保留最近 5 年,外加今年累計中的一列", "done": true },
+        { "text": "數值上升為綠色、下降為紅色", "done": true },
+        { "text": "家戶死亡時自動暫停並顯示死亡時間;「重新開始」套用最新參數", "done": true },
+        { "text": "`test:run`、`lint`、`build` 通過", "done": true }
+      ]
+    },
+    {
+      "id": "population-dynamics",
+      "issue": 29,
+      "title": "人口動態與計數動畫",
+      "status": "done",
+      "acceptance": [
+        { "text": "參數「人口」改名「初始人口」", "done": true },
+        { "text": "糧食充足率依 §5.4 累計,分母為 0 時為 100%", "done": true },
+        { "text": "第 52 週結算人口:八點線性內插、上限 +5%、30% 以下 -10%、銀行家捨入;結算後才寫入年度表格", "done": true },
+        { "text": "人口歸零即死亡", "done": true },
+        { "text": "頂部顯示今年累計糧食充足率;年度表格加年末人口、糧食充足率欄", "done": true },
+        { "text": "數字依模擬時鐘計數:體力四段,其他數值於返階段;計數時依方向著色;暫停時停在當下的值", "done": true },
+        { "text": "家戶節點顯示體力條", "done": true },
+        { "text": "`test:run`、`lint`、`build` 通過", "done": true }
+      ]
+    },
+    {
+      "id": "drawer-layout",
+      "issue": 32,
+      "title": "詳細說明改用 drawer，模型說明移到主欄最下方",
+      "status": "todo",
+      "acceptance": [
+        { "text": "「全圖資訊」改為主欄最下方的「模型說明」卡片（模擬參數之後），預設展開", "done": false },
+        { "text": "點選節點／流線時，右側滑出 overlay drawer（約 360px），無遮罩、不擠壓主欄；窄螢幕滿版", "done": false },
+        { "text": "Drawer 非 modal：模擬繼續跑，圖與其他控制項仍可操作；點別的項目就地換內容", "done": false },
+        { "text": "三種關閉方式：✕ 按鈕、點圖的空白處、Esc；移除「← 返回全圖資訊」按鈕", "done": false },
+        { "text": "主欄 `max-width: 1200px` 置中", "done": false },
+        { "text": "頁首提示改為「點選節點或流線查看說明」，圖下註腳改為「點選空白處或按 Esc 關閉說明」", "done": false },
+        { "text": "Drawer 內容只放既有靜態說明，不加即時數值", "done": false }
+      ]
+    }
+  ]
+}
