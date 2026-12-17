@@ -368,12 +368,10 @@ function ModelCard() {
 
       <section className="se-section">
         <h3>節點屬性</h3>
-        <dl className="se-kv">
-          <div><dt>家戶</dt><dd>人口、體力、商品、貨幣</dd></div>
-          <div><dt>企業</dt><dd>貨幣、勞動力、商品</dd></div>
-          <div><dt>勞動力市場</dt><dd>勞動力、貨幣</dd></div>
-          <div><dt>商品市場</dt><dd>商品、貨幣</dd></div>
-        </dl>
+        <p><span className="se-sub">家戶</span>{'\u3000'}人口、體力、商品、貨幣</p>
+        <p><span className="se-sub">企業</span>{'\u3000'}貨幣、勞動力、商品</p>
+        <p><span className="se-sub">勞動力市場</span>{'\u3000'}勞動力、貨幣</p>
+        <p><span className="se-sub">商品市場</span>{'\u3000'}商品、貨幣</p>
       </section>
     </section>
   )
