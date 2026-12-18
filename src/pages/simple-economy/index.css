@@ -543,3 +543,92 @@
 .se-bar-fill.se-bar-down {
   fill: var(--se-down);
 }
+
+/* ── 貨幣分布:四個節點的專屬配色,只用在這張圖 ── */
+.se-page {
+  --se-money-hh: #3d8b72;
+  --se-money-firm: #7b61b0;
+  --se-money-laborMarket: #d1739b;
+  --se-money-goodsMarket: #8c9a54;
+}
+.se-money-hh {
+  fill: var(--se-money-hh);
+  background: var(--se-money-hh);
+}
+.se-money-firm {
+  fill: var(--se-money-firm);
+  background: var(--se-money-firm);
+}
+.se-money-laborMarket {
+  fill: var(--se-money-laborMarket);
+  background: var(--se-money-laborMarket);
+}
+.se-money-goodsMarket {
+  fill: var(--se-money-goodsMarket);
+  background: var(--se-money-goodsMarket);
+}
+.se-money-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.se-money-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.se-money-plot {
+  position: relative;
+}
+.se-money-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.se-money-area {
+  stroke: var(--se-card);
+  stroke-width: 0.5;
+}
+.se-money-axis line {
+  stroke: var(--se-line);
+}
+.se-money-axis text {
+  fill: var(--se-axis);
+  font-size: 11px;
+}
+.se-money-cursor {
+  stroke: var(--se-ink);
+  stroke-width: 1;
+  pointer-events: none;
+}
+.se-money-tip {
+  position: absolute;
+  top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--se-line);
+  border-radius: 8px;
+  background: var(--se-card);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.se-money-tip-r {
+  margin-left: 10px;
+}
+.se-money-tip-l {
+  margin-right: 10px;
+}
+.se-money-tip-title {
+  margin-bottom: 4px;
+  font-weight: 600;
+}

@@ -52,6 +52,35 @@
         { "text": "頁首提示改為「點選節點或流線查看說明」，圖下註腳改為「點選空白處或按 Esc 關閉說明」", "done": true },
         { "text": "Drawer 內容只放既有靜態說明，不加即時數值", "done": true }
       ]
+    },
+    {
+      "id": "money-distribution",
+      "issue": 34,
+      "title": "貨幣分布卡片(堆疊面積圖)",
+      "status": "done",
+      "acceptance": [
+        { "text": "「貨幣分布」卡片出現在「GDP 與 GTV」卡片之前", "done": true },
+        { "text": "四層堆疊面積,順序與配色如 §7.1;每週各層占比加總為 100%", "done": true },
+        { "text": "速度 2× 下歷史仍是每週一點;超過 260 週只保留最近 260 週", "done": true },
+        { "text": "未滿 5 年時圖只佔左側,X 軸寬度固定;年度刻度標「第 Y 年」", "done": true },
+        { "text": "圖例顯示各節點占比到小數點後 1 位;aria-label 含相同摘要", "done": true },
+        { "text": "重新開始後歷史只剩第 0 週;家戶死亡後不再新增點", "done": true },
+        { "text": "歷史記錄、占比/面積計算有單元測試;頁面測試涵蓋卡片位置", "done": true },
+        { "text": "spec、tasks.json 已更新", "done": true }
+      ]
+    },
+    {
+      "id": "money-distribution-hover",
+      "issue": 35,
+      "title": "貨幣分布 hover 提示",
+      "status": "done",
+      "acceptance": [
+        { "text": "hover 時出現垂直參考線與提示框,內容為該週四個節點的金額與占比", "done": true },
+        { "text": "模擬進行中游標不動時,提示內容隨捲動更新為游標下的那一週", "done": true },
+        { "text": "游標移出圖後參考線與提示框消失", "done": true },
+        { "text": "暫停與死亡狀態下 hover 正常", "done": true },
+        { "text": "游標座標 → 週次對應有單元測試", "done": true }
+      ]
     }
   ]
 }

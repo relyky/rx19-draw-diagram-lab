@@ -98,3 +98,41 @@ describe('pageMachine', () => {
     expect(a.getSnapshot().context.sim.cycle).toBe(0)
   })
 })
+
+describe('pageMachine 貨幣分布歷史', () => {
+  const cycles = (a: ReturnType<typeof start>) => a.getSnapshot().context.moneyHistory.map((p) => p.cycle)
+
+  it('開局只有第 0 週一點', () => {
+    expect(cycles(start())).toEqual([0])
+  })
+
+  it('2× 下一個畫格跨多個週期時,每週都記到', () => {
+    const a = start()
+    a.send({ type: 'SET_SPEED', speed: 2 })
+    a.send({ type: 'TICK', dt: CYCLE_MS * 1.5 })
+    expect(cycles(a)).toEqual([0, 1, 2, 3])
+  })
+
+  it('步進記一週', () => {
+    const a = start()
+    a.send({ type: 'TOGGLE' })
+    a.send({ type: 'STEP' })
+    expect(cycles(a)).toEqual([0, 1])
+  })
+
+  it('重新開始清空歷史,只剩第 0 週', () => {
+    const a = start()
+    a.send({ type: 'TICK', dt: CYCLE_MS * 2 })
+    a.send({ type: 'RESTART', params: DEFAULT_PARAMS })
+    expect(cycles(a)).toEqual([0])
+  })
+
+  it('家戶死亡時停在死亡那一週,之後不再新增', () => {
+    const a = start()
+    a.send({ type: 'RESTART', params: { ...DEFAULT_PARAMS, maxStamina: 1 } })
+    a.send({ type: 'TICK', dt: CYCLE_MS * 3 })
+    expect(cycles(a)).toEqual([0, 1])
+    a.send({ type: 'TICK', dt: CYCLE_MS * 3 })
+    expect(cycles(a)).toEqual([0, 1])
+  })
+})

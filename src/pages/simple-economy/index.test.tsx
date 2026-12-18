@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SimpleEconomyPage from './index'
@@ -324,5 +324,91 @@ describe('tokensAt', () => {
 
   it('只畫本週期有發起的交易', () => {
     expect(tokensAt(LEG_MS * 0.5, ['sale']).map((t) => t.flow)).toEqual(['r2'])
+  })
+})
+
+describe('SimpleEconomyPage 貨幣分布', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  const card = () => screen.getByRole('region', { name: '貨幣分布' })
+  const chart = () => within(card()).getByRole('img')
+  /** jsdom 沒有版面:讓圖的螢幕寬度等於 viewBox 寬度,clientX 即 viewBox x。 */
+  function layoutChart() {
+    vi.spyOn(chart(), 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 720, height: 220 }))
+  }
+
+  it('貨幣分布卡片位於 GDP 與 GTV 卡片之前', () => {
+    render(<SimpleEconomyPage />)
+    const table = screen.getByRole('table', { name: 'GDP 與 GTV' })
+    expect(card().compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('圖例與 aria-label 列出各節點目前占比到小數點後 1 位', () => {
+    render(<SimpleEconomyPage />)
+    const summary = '家戶 0.0%、企業 0.0%、勞動力市場 50.0%、商品市場 50.0%'
+    expect(chart()).toHaveAccessibleName(`貨幣分布:${summary}`)
+    const legend = within(card()).getByRole('list', { name: '圖例' })
+    expect(within(legend).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      '家戶 0.0%',
+      '企業 0.0%',
+      '勞動力市場 50.0%',
+      '商品市場 50.0%',
+    ])
+  })
+
+  it('四層堆疊面積,年度刻度標「第 Y 年」', () => {
+    render(<SimpleEconomyPage />)
+    expect(chart().querySelectorAll('path.se-money-area')).toHaveLength(4)
+    expect(within(chart()).getByText('第 1 年')).toBeInTheDocument()
+    expect(within(chart()).getByText('第 5 年')).toBeInTheDocument()
+  })
+
+  it('hover 顯示參考線與該週金額、占比;移出後消失', () => {
+    render(<SimpleEconomyPage />)
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 44, clientY: 100 })
+    const tip = within(card()).getByRole('tooltip')
+    expect(tip).toHaveTextContent('開局')
+    expect(tip).toHaveTextContent('家戶 0(0.0%)')
+    expect(tip).toHaveTextContent('勞動力市場 10,000,000(50.0%)')
+    expect(chart().querySelector('.se-money-cursor')).not.toBeNull()
+
+    fireEvent.mouseLeave(chart())
+    expect(within(card()).queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(chart().querySelector('.se-money-cursor')).toBeNull()
+  })
+
+  it('游標不動時,提示隨模擬前進更新為游標下的那一週;暫停後仍可 hover', async () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
+    expect(within(card()).getByRole('tooltip')).toHaveTextContent('開局')
+    advance(2100)
+    expect(within(card()).getByRole('tooltip')).toHaveTextContent('第 1 年第 1 週')
+    expect(within(card()).getByRole('tooltip')).toHaveTextContent('家戶 120,000')
+
+    fireEvent.click(screen.getByRole('button', { name: '暫停' }))
+    fireEvent.mouseMove(chart(), { clientX: 44, clientY: 100 })
+    expect(within(card()).getByRole('tooltip')).toHaveTextContent('開局')
+  })
+
+  it('家戶死亡後仍可 hover,最後一點標示死亡那一週', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    const maxStamina = screen.getByLabelText('最大體力')
+    await user.clear(maxStamina)
+    await user.type(maxStamina, '1')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    advance(2100)
+    expect(screen.getByRole('alert')).toHaveTextContent('家戶於第 1 年第 1 週死亡')
+
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
+    expect(within(card()).getByRole('tooltip')).toHaveTextContent('第 1 年第 1 週')
   })
 })

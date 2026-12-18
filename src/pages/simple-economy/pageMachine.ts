@@ -5,6 +5,8 @@
 import { assign, setup } from 'xstate'
 import { LEG_MS } from './simpleEconomyDiagram'
 import { DEFAULT_PARAMS, initialState, stepCycle } from './simulation'
+import { moneyPoint, recordMoney } from './moneyDistribution'
+import type { MoneyPoint } from './moneyDistribution'
 import type { SimParams, SimState } from './simulation'
 
 /** 1× 速度下一個交易週期(往 + 返)的毫秒數。 */
@@ -23,6 +25,8 @@ export interface PageContext {
   /** 目前週期已經過的模擬毫秒數(已乘上速度)。 */
   elapsed: number
   speed: Speed
+  /** 貨幣分布:每週結算後記一點,保留最近 5 年。 */
+  moneyHistory: MoneyPoint[]
 }
 
 export type PageEvent =
@@ -32,9 +36,9 @@ export type PageEvent =
   | { type: 'SET_SPEED'; speed: Speed }
   | { type: 'RESTART'; params: SimParams }
 
-function fresh(params: SimParams): Pick<PageContext, 'params' | 'sim' | 'prev' | 'elapsed'> {
+function fresh(params: SimParams): Omit<PageContext, 'speed'> {
   const sim = initialState(params)
-  return { params, sim, prev: sim, elapsed: 0 }
+  return { params, sim, prev: sim, elapsed: 0, moneyHistory: [moneyPoint(sim)] }
 }
 
 export const pageMachine = setup({
@@ -45,21 +49,21 @@ export const pageMachine = setup({
   actions: {
     advance: assign(({ context, event }) => {
       if (event.type !== 'TICK') return {}
-      let { sim, prev, elapsed } = context
+      let { sim, prev, elapsed, moneyHistory } = context
       elapsed += event.dt * context.speed
       while (elapsed >= CYCLE_MS && !sim.dead) {
         prev = sim
         sim = stepCycle(sim, context.params)
+        moneyHistory = recordMoney(moneyHistory, sim)
         elapsed -= CYCLE_MS
       }
       if (sim.dead) elapsed = 0
-      return { sim, prev, elapsed }
+      return { sim, prev, elapsed, moneyHistory }
     }),
-    stepOnce: assign(({ context }) => ({
-      prev: context.sim,
-      sim: stepCycle(context.sim, context.params),
-      elapsed: 0,
-    })),
+    stepOnce: assign(({ context }) => {
+      const sim = stepCycle(context.sim, context.params)
+      return { prev: context.sim, sim, elapsed: 0, moneyHistory: recordMoney(context.moneyHistory, sim) }
+    }),
     restart: assign(({ event }) => (event.type === 'RESTART' ? fresh(event.params) : {})),
   },
 }).createMachine({
