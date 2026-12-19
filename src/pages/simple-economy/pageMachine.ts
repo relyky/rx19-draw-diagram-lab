@@ -7,6 +7,8 @@ import { LEG_MS } from './simpleEconomyDiagram'
 import { DEFAULT_PARAMS, initialState, stepCycle } from './simulation'
 import { moneyPoint, recordMoney } from './moneyDistribution'
 import type { MoneyPoint } from './moneyDistribution'
+import { pricePoint, recordPrices } from './priceTrend'
+import type { PricePoint } from './priceTrend'
 import type { SimParams, SimState } from './simulation'
 
 /** 1× 速度下一個交易週期(往 + 返)的毫秒數。 */
@@ -27,6 +29,8 @@ export interface PageContext {
   speed: Speed
   /** 貨幣分布:每週結算後記一點,保留最近 5 年。 */
   moneyHistory: MoneyPoint[]
+  /** 價格走勢:每週結算後記一點,保留最近 5 年。 */
+  priceHistory: PricePoint[]
 }
 
 export type PageEvent =
@@ -38,7 +42,7 @@ export type PageEvent =
 
 function fresh(params: SimParams): Omit<PageContext, 'speed'> {
   const sim = initialState(params)
-  return { params, sim, prev: sim, elapsed: 0, moneyHistory: [moneyPoint(sim)] }
+  return { params, sim, prev: sim, elapsed: 0, moneyHistory: [moneyPoint(sim)], priceHistory: [pricePoint(sim)] }
 }
 
 export const pageMachine = setup({
@@ -49,20 +53,27 @@ export const pageMachine = setup({
   actions: {
     advance: assign(({ context, event }) => {
       if (event.type !== 'TICK') return {}
-      let { sim, prev, elapsed, moneyHistory } = context
+      let { sim, prev, elapsed, moneyHistory, priceHistory } = context
       elapsed += event.dt * context.speed
       while (elapsed >= CYCLE_MS && !sim.dead) {
         prev = sim
         sim = stepCycle(sim, context.params)
         moneyHistory = recordMoney(moneyHistory, sim)
+        priceHistory = recordPrices(priceHistory, sim)
         elapsed -= CYCLE_MS
       }
       if (sim.dead) elapsed = 0
-      return { sim, prev, elapsed, moneyHistory }
+      return { sim, prev, elapsed, moneyHistory, priceHistory }
     }),
     stepOnce: assign(({ context }) => {
       const sim = stepCycle(context.sim, context.params)
-      return { prev: context.sim, sim, elapsed: 0, moneyHistory: recordMoney(context.moneyHistory, sim) }
+      return {
+        prev: context.sim,
+        sim,
+        elapsed: 0,
+        moneyHistory: recordMoney(context.moneyHistory, sim),
+        priceHistory: recordPrices(context.priceHistory, sim),
+      }
     }),
     restart: assign(({ event }) => (event.type === 'RESTART' ? fresh(event.params) : {})),
   },

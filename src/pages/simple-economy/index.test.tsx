@@ -413,6 +413,85 @@ describe('SimpleEconomyPage 貨幣分布', () => {
   })
 })
 
+describe('SimpleEconomyPage 價格走勢', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  const card = () => screen.getByRole('region', { name: '價格走勢' })
+  const chart = () => within(card()).getByRole('img')
+  const tip = () => within(card()).getByRole('tooltip')
+  /** jsdom 沒有版面:讓圖的螢幕寬度等於 viewBox 寬度,clientX 即 viewBox x。 */
+  function layoutChart() {
+    vi.spyOn(chart(), 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 720, height: 240 }))
+  }
+
+  it('價格走勢卡片位於貨幣分布卡片之前', () => {
+    render(<SimpleEconomyPage />)
+    const money = screen.getByRole('region', { name: '貨幣分布' })
+    expect(card().compareDocumentPosition(money) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('四條線;圖例與 aria-label 列出目前值,開局尚無成交價', () => {
+    render(<SimpleEconomyPage />)
+    expect(chart().querySelectorAll('path.se-price-line')).toHaveLength(4)
+    const summary = '商品牌價 10.0000、商品成交價 —、勞動力牌價 100.0000、勞動力成交價 —'
+    expect(chart()).toHaveAccessibleName(`價格走勢:${summary}`)
+    const legend = within(card()).getByRole('list', { name: '圖例' })
+    expect(within(legend).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      '商品牌價 10.0000',
+      '商品成交價 —',
+      '勞動力牌價 100.0000',
+      '勞動力成交價 —',
+    ])
+  })
+
+  it('hover 顯示參考線與該週兩個市場的牌價、成交價;移出後消失', () => {
+    render(<SimpleEconomyPage />)
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 52, clientY: 100 })
+    expect(tip()).toHaveTextContent('開局')
+    expect(tip()).toHaveTextContent('商品 牌價 10.0000|成交 —')
+    expect(tip()).toHaveTextContent('勞動力 牌價 100.0000|成交 —')
+    expect(chart().querySelector('.se-price-cursor')).not.toBeNull()
+
+    fireEvent.mouseLeave(chart())
+    expect(within(card()).queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(chart().querySelector('.se-price-cursor')).toBeNull()
+  })
+
+  it('每週記一點:游標不動時提示更新為新的一週;重新開始後只剩開局', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
+    advance(2100)
+    // 銷售 10000 @10 → 商品市場 9,900,000 ÷ 1,010,000;勞動力出售 1200 @100 → 9,880,000 ÷ 101,200
+    expect(tip()).toHaveTextContent('第 1 年第 1 週')
+    expect(tip()).toHaveTextContent('商品 牌價 9.8020|成交 10|10000')
+    expect(tip()).toHaveTextContent('勞動力 牌價 97.6285|成交 100|1200')
+
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
+    expect(tip()).toHaveTextContent('開局')
+  })
+
+  it('暫停後仍可 hover;游標超出資料範圍時貼齊最新一週', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(4100)
+    fireEvent.click(screen.getByRole('button', { name: '暫停' }))
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
+    expect(tip()).toHaveTextContent('第 1 年第 2 週')
+    fireEvent.mouseMove(chart(), { clientX: 0, clientY: 100 })
+    expect(tip()).toHaveTextContent('開局')
+  })
+})
+
 describe('SimpleEconomyPage 最後一次成交', () => {
   afterEach(() => {
     vi.useRealTimers()

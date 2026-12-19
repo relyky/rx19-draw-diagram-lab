@@ -636,3 +636,46 @@
   margin-bottom: 4px;
   font-weight: 600;
 }
+
+/* ── 價格走勢:沿用貨幣分布的兩個市場配色;牌價實線、成交價虛線 ── */
+.se-price-goodsMarket {
+  --se-price: var(--se-money-goodsMarket);
+}
+.se-price-laborMarket {
+  --se-price: var(--se-money-laborMarket);
+}
+.se-price-line {
+  fill: none;
+  stroke: var(--se-price);
+  stroke-width: 1.5;
+  /* 前後都沒有值的單獨一週只有起點(零長度子路徑),圓端點讓它畫成一個點 */
+  stroke-linecap: round;
+}
+.se-price-line.se-price-deal {
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+.se-money-axis text.se-price-goodsMarket,
+.se-money-axis text.se-price-laborMarket {
+  fill: var(--se-price);
+}
+.se-price-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+  background: var(--se-price);
+}
+/* 圖例:以一段線條示意實線/虛線 */
+.se-price-key {
+  display: inline-block;
+  width: 18px;
+  margin-right: 6px;
+  vertical-align: 3px;
+  border-top: 2px solid var(--se-price);
+}
+.se-price-key.se-price-deal {
+  border-top-style: dashed;
+}

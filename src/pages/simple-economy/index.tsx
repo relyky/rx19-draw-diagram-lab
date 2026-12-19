@@ -6,6 +6,7 @@ import type { PageEvent } from './pageMachine'
 import { countDeal, countOnReturn, countStamina } from './counting'
 import type { Counted } from './counting'
 import { MoneyDistributionCard } from './MoneyDistributionCard'
+import { PriceTrendCard } from './PriceTrendCard'
 import {
   DEFAULT_PARAMS,
   currentCycleIndex,
@@ -449,7 +450,7 @@ function SimpleEconomyPage() {
   const [snapshot, send] = useMachine(pageMachine)
   useClock(send)
 
-  const { sim, prev, params, elapsed, speed, moneyHistory } = snapshot.context
+  const { sim, prev, params, elapsed, speed, moneyHistory, priceHistory } = snapshot.context
   const playing = snapshot.matches('running')
   const dead = snapshot.matches('dead')
   // 動畫只畫本週期將發起的交易;帳目仍由狀態機在週期結束時結算
@@ -615,6 +616,8 @@ function SimpleEconomyPage() {
 
             <NodeStates tl={tl} />
           </div>
+
+          <PriceTrendCard history={priceHistory} constantProduct={params.constantProductMarket > 0} />
 
           <MoneyDistributionCard history={moneyHistory} />
 
