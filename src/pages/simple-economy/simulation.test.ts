@@ -79,10 +79,11 @@ describe('stepCycle', () => {
     expect(s.hh).toEqual({ population: 1, stamina: 12, goods: 45, money: 1200 })
   })
 
-  it('企業把勞動力轉成商品,週期開始有勞動力時不雇用', () => {
+  it('企業把勞動力轉成商品,週期開始有勞動力時照樣雇用', () => {
     const s = stepCycle(stateWith({ firm: { goods: 0, labor: 3, money: 1000 } }), P)
-    expect(s.firm).toEqual({ goods: 30, money: 1000, labor: 0 })
-    expect(s.laborMarket.money).toBe(10000 - 1200)
+    // 3 勞動力 → 30 商品;雇用 500 元,在家戶出售 12 之後:成交價 round(8800/112=78.57)=79,買 6 付 474,找零 26
+    expect(s.firm).toEqual({ goods: 30, money: 500 + 26, labor: 6 })
+    expect(s.laborMarket).toEqual({ labor: 112 - 6, money: 8800 + 474 })
   })
 
   it('家戶體力歸零即死亡,不再交易,貨幣與商品保留;企業照常運作', () => {
@@ -217,19 +218,16 @@ describe('stepCycle 人口', () => {
 })
 
 describe('預設參數平衡', () => {
-  it('家戶 3 年內不死,第 3 年勞動力牌價仍漲跌交替', () => {
+  it('家戶 3 年內不死,企業自第 3 週起每週末同時持有勞動力與商品', () => {
     let s = initialState(DEFAULT_PARAMS)
-    const prices: number[] = []
     for (let i = 0; i < 3 * 52; i++) {
       s = stepCycle(s, DEFAULT_PARAMS)
-      prices.push(postedPrice(s.laborMarket.money, s.laborMarket.labor))
+      if (s.cycle >= 3) {
+        expect(s.firm.labor).toBeGreaterThan(0)
+        expect(s.firm.goods).toBeGreaterThan(0)
+      }
     }
     expect(s.dead).toBe(false)
-    const year3 = prices.slice(2 * 52)
-    const ups = year3.slice(1).filter((p, i) => p > year3[i]).length
-    const downs = year3.slice(1).filter((p, i) => p < year3[i]).length
-    expect(ups).toBeGreaterThan(10)
-    expect(downs).toBeGreaterThan(10)
   })
 })
 

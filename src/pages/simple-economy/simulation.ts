@@ -42,7 +42,7 @@ export const SUSTAIN_OFF = {
   spoilagePercent: 0,
 } as const satisfies Partial<SimParams>
 
-/** 實測可長期穩定人口的一組永續規則(預設其他參數下,人口穩定在約 270 人)。 */
+/** 實測可長期穩定人口的一組永續規則(預設其他參數下,第 50 年後人口約在 250–300 人間擺盪)。 */
 export const SUSTAIN_RECOMMENDED = {
   constantProductMarket: 1,
   landCapacity: 150,
@@ -389,7 +389,7 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
       : firm.labor * params.goodsPerLabor
   firm.labor = 0
   let wage = 0
-  if (state.firm.labor === 0 && firm.money > 0) {
+  if (firm.money > 0) {
     wage = half(firm.money)
     firm.money -= wage
   }
