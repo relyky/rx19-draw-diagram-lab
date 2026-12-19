@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countDeal, countOnReturn, countStamina, easeOut } from './counting'
+import { countOnReturn, countStamina, easeOut } from './counting'
 import { LEG_MS } from './simpleEconomyDiagram'
 
 describe('countOnReturn', () => {
@@ -44,71 +44,5 @@ describe('countStamina', () => {
 
   it('沒有補充時那段不算計數', () => {
     expect(countStamina(20, { ...steps, refill: 0 }, q * 1.5)).toEqual({ value: 19, dir: 0 })
-  })
-})
-
-describe('countDeal', () => {
-  const none = { amount: 0, qty: 0 }
-  const first = { amount: 1000, qty: 10 } // 成交價 100
-  const sold = { amount: 395, qty: 5 } // 79
-  const hired = { amount: 432, qty: 6 } // 72
-  const settled = { sale: none, buy: none, last: first, prior: null }
-  const pending = { sale: sold, buy: hired, last: hired, prior: sold }
-
-  it('往的階段停在已結算的最後一次成交', () => {
-    expect(countDeal(settled, pending, LEG_MS / 2)).toEqual({
-      price: { value: 100, dir: 0 },
-      qty: { value: 10, dir: 0 },
-      prior: null,
-    })
-  })
-
-  it('返的前半段從上一次成交數到賣出', () => {
-    // t = 0.5,easeOut = 0.875
-    const shown = countDeal(settled, pending, LEG_MS * 1.25)
-    expect(shown?.price.value).toBeCloseTo(100 - 21 * 0.875)
-    expect(shown?.price.dir).toBe(-1)
-    expect(shown?.qty.value).toBeCloseTo(10 - 5 * 0.875)
-    expect(shown?.qty.dir).toBe(-1)
-    expect(shown?.prior).toEqual(first)
-  })
-
-  it('返的後半段從賣出數到買入,前一次成交為賣出', () => {
-    // t = 0.2,easeOut = 0.488
-    const shown = countDeal(settled, pending, LEG_MS * 1.6)
-    expect(shown?.price.value).toBeCloseTo(79 - 7 * 0.488)
-    expect(shown?.price.dir).toBe(-1)
-    expect(shown?.qty.value).toBeCloseTo(5 + 0.488)
-    expect(shown?.qty.dir).toBe(1)
-    expect(shown?.prior).toEqual(sold)
-  })
-
-  it('週期結束時停在買入', () => {
-    expect(countDeal(settled, pending, LEG_MS * 2)).toEqual({
-      price: { value: 72, dir: 0 },
-      qty: { value: 6, dir: 0 },
-      prior: sold,
-    })
-  })
-
-  it('未成交的賣出跳過,前半段停在上一次成交', () => {
-    const onlyBuy = { sale: none, buy: hired, last: hired, prior: first }
-    expect(countDeal(settled, onlyBuy, LEG_MS * 1.25)).toEqual({
-      price: { value: 100, dir: 0 },
-      qty: { value: 10, dir: 0 },
-      prior: null,
-    })
-    expect(countDeal(settled, onlyBuy, LEG_MS * 1.75)?.price.dir).toBe(-1)
-  })
-
-  it('尚無任何成交時為 null;第一次成交直接顯示,不計數', () => {
-    const empty = { sale: none, buy: none, last: null, prior: null }
-    const onlySale = { sale: first, buy: none, last: first, prior: null }
-    expect(countDeal(empty, onlySale, LEG_MS / 2)).toBeNull()
-    expect(countDeal(empty, onlySale, LEG_MS * 1.25)).toEqual({
-      price: { value: 100, dir: 0 },
-      qty: { value: 10, dir: 0 },
-      prior: null,
-    })
   })
 })

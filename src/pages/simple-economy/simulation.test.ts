@@ -7,6 +7,7 @@ import {
   formatTime,
   growthRatePercent,
   initialState,
+  goodsStock,
   moneySupply,
   populationChange,
   postedPrice,
@@ -133,40 +134,36 @@ describe('stepCycle 成交紀錄', () => {
 
   it('初始狀態沒有任何成交', () => {
     const s = initialState(P)
-    expect(s.deals.goodsMarket).toEqual({ sale: none, buy: none, last: null, prior: null })
-    expect(s.deals.laborMarket).toEqual({ sale: none, buy: none, last: null, prior: null })
+    expect(s.deals.goodsMarket).toEqual({ sale: none, buy: none })
+    expect(s.deals.laborMarket).toEqual({ sale: none, buy: none })
   })
 
-  it('第一週期:只有賣出成交,最後一次成交為賣出', () => {
+  it('第一週期:只有賣出成交', () => {
     const s = stepCycle(initialState(P), P)
     // 企業賣 10 商品 @100;家戶賣 12 體力 @100;沒有消費與雇用
-    expect(s.deals.goodsMarket).toEqual({ sale: { amount: 1000, qty: 10 }, buy: none, last: { amount: 1000, qty: 10 }, prior: null })
-    expect(s.deals.laborMarket).toEqual({ sale: { amount: 1200, qty: 12 }, buy: none, last: { amount: 1200, qty: 12 }, prior: null })
+    expect(s.deals.goodsMarket).toEqual({ sale: { amount: 1000, qty: 10 }, buy: none })
+    expect(s.deals.laborMarket).toEqual({ sale: { amount: 1200, qty: 12 }, buy: none })
   })
 
-  it('第二週期:最後一次成交為買入;本週無賣出時,前一次沿用上週的成交', () => {
+  it('第二週期:只記本週的賣出與買入', () => {
     const s = stepCycle(stepCycle(initialState(P), P), P)
     // 商品:無銷售;消費買 14 付 1148。勞動力:出售 5 得 395;雇用買 6 付 432
     expect(s.deals.goodsMarket).toEqual({
       sale: none,
       buy: { amount: 1148, qty: 14 },
-      last: { amount: 1148, qty: 14 },
-      prior: { amount: 1000, qty: 10 },
     })
     expect(s.deals.laborMarket).toEqual({
       sale: { amount: 395, qty: 5 },
       buy: { amount: 432, qty: 6 },
-      last: { amount: 432, qty: 6 },
-      prior: { amount: 395, qty: 5 },
     })
   })
 
-  it('本週完全沒有成交時,沿用之前的最後一次成交', () => {
+  it('本週完全沒有成交時,賣出與買入皆為 0', () => {
     const s1 = stepCycle(initialState(P), P)
     const frozen = { ...s1, goodsMarket: { goods: 1000, money: 10 }, firm: { ...s1.firm, goods: 10 }, hh: { ...s1.hh, money: 0 } }
     const s = stepCycle(frozen, P)
     // 成交價捨入為 0,銷售送出但不成交;家戶沒錢不消費
-    expect(s.deals.goodsMarket).toEqual({ sale: none, buy: none, last: { amount: 1000, qty: 10 }, prior: null })
+    expect(s.deals.goodsMarket).toEqual({ sale: none, buy: none })
   })
 
   it('恆定乘積市場:成交金額 ÷ 成交量 帶小數', () => {
@@ -183,8 +180,6 @@ describe('stepCycle 成交紀錄', () => {
     expect(s.deals.goodsMarket).toEqual({
       sale: { amount: 99009, qty: 10000 },
       buy: { amount: 100000, qty: 10098 },
-      last: { amount: 100000, qty: 10098 },
-      prior: { amount: 99009, qty: 10000 },
     })
   })
 })
@@ -306,6 +301,12 @@ describe('統計', () => {
   it('貨幣總量為四個節點的貨幣加總', () => {
     expect(moneySupply(initialState(P))).toBe(20000)
     expect(moneySupply(stateWith({ hh: { money: 3 }, firm: { money: 4 } }))).toBe(20007)
+  })
+
+  it('商品總量為家戶、企業、商品市場的商品加總', () => {
+    const s0 = initialState(P)
+    expect(goodsStock(s0)).toBe(s0.firm.goods + s0.goodsMarket.goods)
+    expect(goodsStock(stateWith({ hh: { goods: 3 }, firm: { goods: 4 } }))).toBe(7 + s0.goodsMarket.goods)
   })
 })
 

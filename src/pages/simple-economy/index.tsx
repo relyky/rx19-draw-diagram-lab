@@ -3,7 +3,7 @@ import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { useMachine } from '@xstate/react'
 import { SPEEDS, pageMachine } from './pageMachine'
 import type { PageEvent } from './pageMachine'
-import { countDeal, countOnReturn, countStamina } from './counting'
+import { countOnReturn, countStamina } from './counting'
 import type { Counted } from './counting'
 import { SELECTED_BOOST, flowStroke, flowWidths } from './flowWidth'
 import { MoneyDistributionCard } from './MoneyDistributionCard'
@@ -11,9 +11,9 @@ import { PriceTrendCard } from './PriceTrendCard'
 import {
   DEFAULT_PARAMS,
   currentCycleIndex,
-  dealPriceOf,
   foodSufficiency,
   formatTime,
+  goodsStock,
   moneySupply,
   postedPrice,
   stepCycle,
@@ -108,8 +108,6 @@ interface Reading {
   /** 自訂計數方式(體力)。 */
   counted?: Counted
   format?: (v: number) => string
-  /** 數值下一列的補充內容(最後一次成交)。 */
-  below?: ReactNode
 }
 
 /** 返的階段從已結算值數到本週期結束時的值;死亡後停在已結算值。 */
@@ -127,7 +125,6 @@ function Readings({ items, tl }: { items: readonly Reading[]; tl: Timeline }) {
           <div key={r.label}>
             <dt>{r.label}</dt>
             <dd className={colorOf(counted, r.now, r.before)}>{format(counted.value)}</dd>
-            {r.below}
           </div>
         )
       })}
@@ -142,37 +139,10 @@ function reading(label: string, tl: Timeline, pick: (s: SimState) => number, ext
 
 type DealMarket = 'goodsMarket' | 'laborMarket'
 
-/** 牌價下一列:最後一次成交的 [成交價] | [成交量],返階段依序計數到賣出、買入。 */
-function DealRow({ tl, market, name, integerPrice }: { tl: Timeline; market: DealMarket; name: string; integerPrice: boolean }) {
-  const shown = countDeal(tl.sim.deals[market], tl.pending.deals[market], tl.dead ? 0 : tl.elapsed)
-  const label = `${name}最後一次成交`
-  if (!shown) {
-    return (
-      <dd className="se-deal" aria-label={label}>
-        —
-      </dd>
-    )
-  }
-  const { price, qty, prior } = shown
-  const priorPrice = prior ? dealPriceOf(prior) : price.value
-  const priorQty = prior ? prior.qty : qty.value
-  const formatPrice = integerPrice ? (v: number) => String(Math.round(v)) : formatDecimal
-  return (
-    <dd className="se-deal" aria-label={label}>
-      <span className={`se-deal-price ${colorOf(price, price.value, priorPrice)}`}>{formatPrice(price.value)}</span>
-      <span aria-hidden="true"> | </span>
-      <span className={`se-deal-qty ${colorOf(qty, qty.value, priorQty)}`}>{Math.round(qty.value)}</span>
-    </dd>
-  )
-}
-
-function StatusBar({ tl, integerPrice }: { tl: Timeline; integerPrice: boolean }) {
+function StatusBar({ tl }: { tl: Timeline }) {
   const { sim } = tl
   const goodsPrice = (s: SimState) => priceOf(s.goodsMarket.money, s.goodsMarket.goods)
   const laborPrice = (s: SimState) => priceOf(s.laborMarket.money, s.laborMarket.labor)
-  const deal = (market: DealMarket, name: string) => (
-    <DealRow tl={tl} market={market} name={name} integerPrice={integerPrice} />
-  )
   return (
     <section className="se-status" aria-label="即時狀態">
       <dl>
@@ -183,9 +153,10 @@ function StatusBar({ tl, integerPrice }: { tl: Timeline; integerPrice: boolean }
         <Readings
           tl={tl}
           items={[
-            reading('商品牌價', tl, goodsPrice, { format: formatDecimal, below: deal('goodsMarket', '商品') }),
-            reading('勞動力牌價', tl, laborPrice, { format: formatDecimal, below: deal('laborMarket', '勞動力') }),
+            reading('商品牌價', tl, goodsPrice, { format: formatDecimal }),
+            reading('勞動力牌價', tl, laborPrice, { format: formatDecimal }),
             reading('貨幣總量', tl, moneySupply),
+            reading('商品總量', tl, goodsStock),
             reading('家戶平均商品', tl, goodsPerCapita, { format: formatDecimal }),
           ]}
         />
@@ -582,7 +553,7 @@ function SimpleEconomyPage() {
             )}
 
             {/* 原規則的成交價必為整數;恆定乘積市場帶小數 */}
-            <StatusBar tl={tl} integerPrice={params.constantProductMarket === 0} />
+            <StatusBar tl={tl} />
 
             <svg viewBox={VIEWBOX} role="img" aria-label="簡化經濟循環流量模型圖" className="se-diagram" onClick={clear}>
               <g className="se-legend" aria-hidden="true">

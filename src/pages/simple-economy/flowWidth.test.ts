@@ -4,7 +4,7 @@ import { FLOWS } from './simpleEconomyDiagram'
 import type { Deal, MarketDeals, SimState } from './simulation'
 
 function market(sale: Deal, buy: Deal): MarketDeals {
-  return { sale, buy, last: null, prior: null }
+  return { sale, buy }
 }
 const none: Deal = { amount: 0, qty: 0 }
 

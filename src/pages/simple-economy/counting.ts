@@ -3,8 +3,7 @@
  * 只是畫面,不影響帳目(spec §7、§8)。時間軸與往返粒子相同,暫停與變速自動同步。
  */
 import { LEG_MS } from './simpleEconomyDiagram'
-import { dealPriceOf } from './simulation'
-import type { Deal, MarketDeals, StaminaSteps } from './simulation'
+import type { StaminaSteps } from './simulation'
 
 /** 計數中的顯示值與方向:1 上數、-1 下數、0 不在計數。 */
 export interface Counted {
@@ -60,53 +59,4 @@ export function countStamina(from: number, steps: StaminaSteps, elapsedMs: numbe
     ],
     elapsedMs,
   )
-}
-
-/** 成交列的顯示值;prior 是目前顯示的那次成交之前的成交,供漲跌色比較。 */
-export interface DealShown {
-  price: Counted
-  qty: Counted
-  prior: Deal | null
-}
-
-function dirOf(delta: number): Counted['dir'] {
-  return delta > 0 ? 1 : delta < 0 ? -1 : 0
-}
-
-/** 以 easeOut 從 from 往 to 內插,並標示方向。 */
-function easeToward(from: number, to: number, t: number): Counted {
-  return { value: from + (to - from) * easeOut(t), dir: dirOf(to - from) }
-}
-
-/**
- * 最後一次成交的計數:返的前半段數到本週期的賣出、後半段數到買入;未成交的段落跳過。
- * settled 是已結算的紀錄,pending 是本週期結束時的紀錄。尚無任何成交時為 null;
- * 第一次成交沒有可數的起點,直接顯示。
- */
-export function countDeal(settled: MarketDeals, pending: MarketDeals, elapsedMs: number): DealShown | null {
-  const half = LEG_MS / 2
-  const steps = [
-    { start: LEG_MS, end: LEG_MS + half, deal: pending.sale },
-    { start: LEG_MS + half, end: 2 * LEG_MS, deal: pending.buy },
-  ].filter((s) => s.deal.qty > 0)
-
-  let cur = settled.last
-  let prior = settled.prior
-  for (const step of steps) {
-    if (elapsedMs < step.start) break
-    if (elapsedMs >= step.end || cur === null) {
-      prior = cur
-      cur = step.deal
-      if (elapsedMs >= step.end) continue
-      break
-    }
-    const t = (elapsedMs - step.start) / (step.end - step.start)
-    return {
-      price: easeToward(dealPriceOf(cur), dealPriceOf(step.deal), t),
-      qty: easeToward(cur.qty, step.deal.qty, t),
-      prior: cur,
-    }
-  }
-  if (cur === null) return null
-  return { price: { value: dealPriceOf(cur), dir: 0 }, qty: { value: cur.qty, dir: 0 }, prior }
 }

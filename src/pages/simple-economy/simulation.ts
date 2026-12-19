@@ -174,31 +174,17 @@ export interface MarketDeals {
   sale: Deal
   /** 本週期的買入(消費/勞動力雇用),在賣出之後。 */
   buy: Deal
-  /** 至今最後一次成交(成交量 > 0);尚無成交為 null。 */
-  last: Deal | null
-  /** last 之前的那一次成交。 */
-  prior: Deal | null
 }
 
 const NO_DEAL: Deal = { amount: 0, qty: 0 }
-const NO_DEALS: MarketDeals = { sale: NO_DEAL, buy: NO_DEAL, last: null, prior: null }
+const NO_DEALS: MarketDeals = { sale: NO_DEAL, buy: NO_DEAL }
 
-/** 依序記入本週期的賣出、買入,更新最後一次成交;只保留成交金額與成交量。 */
-function recordDeals(before: MarketDeals, saleFill: Deal, buyFill: Deal): MarketDeals {
-  const sale: Deal = { amount: saleFill.amount, qty: saleFill.qty }
-  const buy: Deal = { amount: buyFill.amount, qty: buyFill.qty }
-  let { last, prior } = before
-  for (const d of [sale, buy]) {
-    if (d.qty <= 0) continue
-    prior = last
-    last = d
+/** 記入本週期的賣出、買入;只保留成交金額與成交量。 */
+function recordDeals(saleFill: Deal, buyFill: Deal): MarketDeals {
+  return {
+    sale: { amount: saleFill.amount, qty: saleFill.qty },
+    buy: { amount: buyFill.amount, qty: buyFill.qty },
   }
-  return { sale, buy, last, prior }
-}
-
-/** 成交價 = 成交金額 ÷ 成交量。 */
-export function dealPriceOf(d: Deal): number {
-  return d.amount / d.qty
 }
 
 export interface SimState {
@@ -240,6 +226,11 @@ export function initialState(params: SimParams): SimState {
 /** 貨幣總量:四個節點持有的貨幣加總。 */
 export function moneySupply(s: SimState): number {
   return s.hh.money + s.firm.money + s.goodsMarket.money + s.laborMarket.money
+}
+
+/** 商品總量:家戶、企業、商品市場持有的商品加總。 */
+export function goodsStock(s: SimState): number {
+  return s.hh.goods + s.firm.goods + s.goodsMarket.goods
 }
 
 /** 週期索引(0 起算)→ 年、季、週(皆 1 起算)。 */
@@ -489,8 +480,8 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     trades,
     staminaSteps,
     deals: {
-      goodsMarket: recordDeals(state.deals.goodsMarket, sale, purchase),
-      laborMarket: recordDeals(state.deals.laborMarket, laborSale, hire),
+      goodsMarket: recordDeals(sale, purchase),
+      laborMarket: recordDeals(laborSale, hire),
     },
     weekly: { goodsConsumed, goodsProduced },
   }

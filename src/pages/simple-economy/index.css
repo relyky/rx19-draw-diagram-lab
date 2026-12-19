@@ -448,10 +448,6 @@
   font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
-.se-status dd.se-deal {
-  font-size: 12px;
-  color: var(--se-sub);
-}
 
 .se-nodes {
   display: grid;

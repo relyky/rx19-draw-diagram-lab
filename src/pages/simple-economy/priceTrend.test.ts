@@ -25,7 +25,7 @@ function simAt(
   } = {},
 ): SimState {
   const s = initialState(DEFAULT_PARAMS)
-  const deals = (d?: { sale?: Deal; buy?: Deal }) => ({ sale: d?.sale ?? none, buy: d?.buy ?? none, last: null, prior: null })
+  const deals = (d?: { sale?: Deal; buy?: Deal }) => ({ sale: d?.sale ?? none, buy: d?.buy ?? none })
   return {
     ...s,
     cycle,

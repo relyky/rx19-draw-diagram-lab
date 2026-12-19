@@ -124,6 +124,7 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(value(status(), '商品牌價')).toHaveTextContent('10.0000')
     expect(value(status(), '勞動力牌價')).toHaveTextContent('100.0000')
     expect(value(status(), '貨幣總量')).toHaveTextContent(/^200000$/)
+    expect(value(status(), '商品總量')).toHaveTextContent(/^20000$/)
     expect(value(status(), '家戶平均商品')).toHaveTextContent(/^0\.0000$/)
     expect(value(nodeState('家戶'), '人口')).toHaveTextContent(/^100$/)
     expect(value(nodeState('家戶'), '體力')).toHaveTextContent('24')
@@ -489,70 +490,6 @@ describe('SimpleEconomyPage 價格走勢', () => {
     expect(tip()).toHaveTextContent('第 1 年第 2 週')
     fireEvent.mouseMove(chart(), { clientX: 0, clientY: 100 })
     expect(tip()).toHaveTextContent('開局')
-  })
-})
-
-describe('SimpleEconomyPage 最後一次成交', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  const deal = (market: string) => within(status()).getByLabelText(`${market}最後一次成交`)
-  const dealPart = (market: string, part: 'price' | 'qty') =>
-    deal(market).querySelector(`.se-deal-${part}`) as HTMLElement
-
-  it('尚無成交時顯示「—」', () => {
-    render(<SimpleEconomyPage />)
-    expect(deal('商品')).toHaveTextContent(/^—$/)
-    expect(deal('勞動力')).toHaveTextContent(/^—$/)
-  })
-
-  it('一個週期後顯示 [成交價] | [成交量],原規則為整數', async () => {
-    useFakeClock()
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    render(<SimpleEconomyPage />)
-    const cp = screen.getByLabelText('恆定乘積市場(0 關 / 1 開)')
-    await user.clear(cp)
-    await user.type(cp, '0')
-    await user.click(screen.getByRole('button', { name: '重新開始' }))
-    advance(2100)
-    // 銷售 10000 @10;勞動力出售 12 × 100 人 @100,市場貨幣 100000 只夠買 1000
-    expect(deal('商品')).toHaveTextContent(/^10 \| 10000$/)
-    expect(deal('勞動力')).toHaveTextContent(/^100 \| 1000$/)
-  })
-
-  it('第二週期最後一次成交為買入,與前一次成交比較漲跌色', () => {
-    useFakeClock()
-    render(<SimpleEconomyPage />)
-    advance(4100)
-    // 商品:消費 54545 元買 10434(均價 5.2276;前一次:銷售 10000 得 50000,均價 5.0000)
-    expect(deal('商品')).toHaveTextContent(/^5\.2276 \| 10434$/)
-    expect(dealPart('商品', 'price')).toHaveClass('se-up')
-    expect(dealPart('商品', 'qty')).toHaveClass('se-up')
-    // 勞動力:出售 500 得 8417(均價 16.834),接著雇用 25000 元買 1088(均價 22.9779)
-    expect(deal('勞動力')).toHaveTextContent(/^22\.9779 \| 1088$/)
-    expect(dealPart('勞動力', 'price')).toHaveClass('se-up')
-    expect(dealPart('勞動力', 'qty')).toHaveClass('se-up')
-  })
-
-  it('返的前半段計數到賣出,計數中依方向上色', () => {
-    useFakeClock()
-    render(<SimpleEconomyPage />)
-    advance(2000 + 1000 + 250)
-    // 勞動力:1200 → 500(出售)
-    const qty = Number(dealPart('勞動力', 'qty').textContent)
-    expect(qty).toBeGreaterThan(500)
-    expect(qty).toBeLessThan(1200)
-    expect(dealPart('勞動力', 'qty')).toHaveClass('se-down')
-  })
-
-  it('恆定乘積市場(預設開啟)的成交價顯示到小數點後 4 位', () => {
-    useFakeClock()
-    render(<SimpleEconomyPage />)
-    advance(2100)
-    // 銷售:floor(10⁵ × 10⁴ ÷ 20,000) = 50000 ÷ 10000;勞動力出售:floor(10⁵ × 1200 ÷ 2,200) = 54545 ÷ 1200
-    expect(deal('商品')).toHaveTextContent(/^5\.0000 \| 10000$/)
-    expect(deal('勞動力')).toHaveTextContent(/^45\.4542 \| 1200$/)
   })
 })
 
