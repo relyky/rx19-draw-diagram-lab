@@ -193,6 +193,13 @@
   fill: var(--se-axis);
   font-size: 10.5px;
 }
+/* 節點每週數值與上一週比較:SVG 文字以 fill 著色 */
+.se-node-num.se-up {
+  fill: var(--se-up);
+}
+.se-node-num.se-down {
+  fill: var(--se-down);
+}
 .se-legend line {
   stroke-width: 2.6;
 }

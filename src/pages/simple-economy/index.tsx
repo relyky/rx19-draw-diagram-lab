@@ -375,22 +375,29 @@ function TokenMark({ token }: { token: Token }) {
   )
 }
 
+/** 節點一行的片段:文字,或一個與上一週比較著色的數字。 */
+type LinePart = string | { value: number; className: string }
+
 /**
  * 節點上的每週數值:家戶商品消耗數、企業商品生產數;市場以市場角度顯示市場買入、市場賣出。
- * 和其他屬性一樣在返的階段計數,入帳時到位。
+ * 這些是交易週期的量,不計數:返抵達入帳時直接跳到新值,各自與上一週期比較著色。
+ * 第 1 週前 sim 與 prev 相同、不著色;死亡後兩者停住,值與顏色都不再變動。
  */
-function nodeLines(id: NodeId, tl: Timeline): string[] {
-  const shown = (of: (s: SimState) => number) => Math.round(countShown(tl, of(tl.sim), of(tl.pending)).value)
+function nodeLines(id: NodeId, tl: Timeline): LinePart[][] {
+  const num = (of: (s: SimState) => number): LinePart => {
+    const value = Math.round(of(tl.sim))
+    return { value, className: trend(value, Math.round(of(tl.prev))) }
+  }
   // 方向和交易名稱相反:主體的賣出(sale)是市場買入,主體的買入(buy)是市場賣出
   const market = (m: DealMarket) => [
-    `買 ${shown((s) => s.deals[m].sale.qty)}｜付 ${shown((s) => s.deals[m].sale.amount)}`,
-    `賣 ${shown((s) => s.deals[m].buy.qty)}｜收 ${shown((s) => s.deals[m].buy.amount)}`,
+    ['買 ', num((s) => s.deals[m].sale.qty), '｜付 ', num((s) => s.deals[m].sale.amount)],
+    ['賣 ', num((s) => s.deals[m].buy.qty), '｜收 ', num((s) => s.deals[m].buy.amount)],
   ]
   switch (id) {
     case 'hh':
-      return [`消耗 ${shown((s) => s.weekly.goodsConsumed)}`]
+      return [['消耗 ', num((s) => s.weekly.goodsConsumed)]]
     case 'firm':
-      return [`生產 ${shown((s) => s.weekly.goodsProduced)}`]
+      return [['生產 ', num((s) => s.weekly.goodsProduced)]]
     case 'goods':
       return market('goodsMarket')
     case 'factor':
@@ -631,7 +638,15 @@ function SimpleEconomyPage() {
                     </text>
                     {lines.map((line, i) => (
                       <text key={i} x={cx} y={n.y + (single ? 46 : 41 + i * 15)} textAnchor="middle" className="se-node-sub">
-                        {line}
+                        {line.map((part, j) =>
+                          typeof part === 'string' ? (
+                            part
+                          ) : (
+                            <tspan key={j} className={`se-node-num ${part.className}`.trim()}>
+                              {part.value}
+                            </tspan>
+                          ),
+                        )}
                       </text>
                     ))}
                     {n.id === 'hh' && (

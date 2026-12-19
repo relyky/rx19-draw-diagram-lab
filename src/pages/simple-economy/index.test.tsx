@@ -613,6 +613,69 @@ describe('SimpleEconomyPage 節點每週數值', () => {
     expect(lines('勞動力市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
   })
 
+  it('返進行中維持上一週的值,入帳時一次跳到本週的值', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(1500)
+    // 返進行約一半:不出現 0 與 10000 之間的過渡值
+    expect(lines('商品市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
+    expect(lines('勞動力市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
+    advance(600)
+    expect(lines('商品市場')).toEqual(['買 10000｜付 50000', '賣 0｜收 0'])
+  })
+
+  it('跳值的時點跟著模擬時鐘:暫停時不入帳', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    advance(1500)
+    await user.click(screen.getByRole('button', { name: '暫停' }))
+    advance(3000)
+    expect(lines('商品市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
+    await user.click(screen.getByRole('button', { name: '播放' }))
+    advance(600)
+    expect(lines('商品市場')).toEqual(['買 10000｜付 50000', '賣 0｜收 0'])
+  })
+
+  /** 每個數字與上一週比較:+ 綠、- 紅、= 原色。 */
+  const trends = (title: string) =>
+    Array.from(node(title).querySelectorAll('.se-node-num')).map((n) =>
+      n.classList.contains('se-up') ? '+' : n.classList.contains('se-down') ? '-' : '=',
+    )
+
+  it('每個數字與上一週比較:上升綠、下降紅、不變原色;第 1 週前不著色', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    expect(trends('家戶')).toEqual(['='])
+    expect(trends('商品市場')).toEqual(['=', '=', '=', '='])
+    advance(2100)
+    // 第 1 週:商品市場 買 0→10000、付 0→50000;賣、收仍為 0
+    expect(trends('商品市場')).toEqual(['+', '+', '=', '='])
+    advance(4000)
+    // 第 2 週 → 第 3 週:消耗 0→6000、生產 0→3584
+    expect(trends('家戶')).toEqual(['+'])
+    expect(trends('企業')).toEqual(['+'])
+    // 商品市場 買 0→0、付 0→0、賣 10434→712、收 54545→8417
+    expect(trends('商品市場')).toEqual(['=', '=', '-', '-'])
+    // 勞動力市場 買 500→1200、付 8417→26474、賣 1088→731、收 25000→12500
+    expect(trends('勞動力市場')).toEqual(['+', '+', '-', '-'])
+  })
+
+  it('家戶死亡後停在死亡那週的顏色', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    const maxStamina = screen.getByLabelText('最大體力')
+    await user.clear(maxStamina)
+    await user.type(maxStamina, '1')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    advance(2100)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(trends('商品市場')).toEqual(['+', '+', '=', '='])
+    advance(4000)
+    expect(trends('商品市場')).toEqual(['+', '+', '=', '='])
+  })
+
   it('詳情面板的副標不變', async () => {
     const user = userEvent.setup()
     render(<SimpleEconomyPage />)
