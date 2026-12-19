@@ -5,7 +5,7 @@ import { SPEEDS, pageMachine } from './pageMachine'
 import type { PageEvent } from './pageMachine'
 import { countDeal, countOnReturn, countStamina } from './counting'
 import type { Counted } from './counting'
-import { flowWidths } from './flowWidth'
+import { SELECTED_BOOST, flowStroke, flowWidths } from './flowWidth'
 import { MoneyDistributionCard } from './MoneyDistributionCard'
 import { PriceTrendCard } from './PriceTrendCard'
 import {
@@ -596,6 +596,9 @@ function SimpleEconomyPage() {
 
               {FLOWS.map((f) => {
                 const d = pathD(f.curve)
+                // 選取時在當下粗細上加粗,箭頭跟著線寬等比放大
+                const width = widths[f.id] + (selected === f.id ? SELECTED_BOOST : 0)
+                const stroke = flowStroke(f, width)
                 return (
                   <g
                     key={f.id}
@@ -605,12 +608,12 @@ function SimpleEconomyPage() {
                     aria-pressed={selected === f.id}
                     className={`se-flow se-${f.kind}${selected === f.id ? ' is-selected' : ''}${dimmed(f.id) ? ' is-dimmed' : ''}`}
                     data-flow={f.id}
-                    style={{ '--se-flow-w': widths[f.id] } as CSSProperties}
+                    style={{ '--se-flow-w': width } as CSSProperties}
                     {...pick(f.id)}
                   >
                     <path d={d} className="se-hit" />
-                    <path d={d} className={`se-line se-stroke-${f.kind}`} />
-                    <polygon points={f.arrow} className="se-arrow" />
+                    <path d={pathD(stroke.curve)} className={`se-line se-stroke-${f.kind}`} />
+                    <polygon points={f.arrow} transform={stroke.arrowTransform} className="se-arrow" />
                     <text x={f.label.x} y={f.label.y} textAnchor="middle" className="se-flow-label">
                       {f.label.text}
                     </text>

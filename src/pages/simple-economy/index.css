@@ -229,15 +229,14 @@
 }
 .se-flow .se-line {
   fill: none;
-  /* 粗細依當週同類成交流量,由頁面以 --se-flow-w 指定;選取與聚焦時再加粗 */
+  /* 粗細依當週同類成交流量,由頁面以 --se-flow-w 指定(已含選取時的加粗) */
   stroke-width: var(--se-flow-w, 2.6);
 }
 .se-flow .se-stroke-money {
   /* 虛線間距隨線寬放大,粗線仍看得出是虛線 */
   stroke-dasharray: max(6, calc(var(--se-flow-w, 2.6) * 2.4)) max(4, calc(var(--se-flow-w, 2.6) * 1.6));
 }
-.se-flow.is-selected .se-line,
-.se-flow:focus-visible .se-line {
+.se-flow:focus-visible:not(.is-selected) .se-line {
   stroke-width: calc(var(--se-flow-w, 2.6) + 1.2);
 }
 .se-flow.is-dimmed {

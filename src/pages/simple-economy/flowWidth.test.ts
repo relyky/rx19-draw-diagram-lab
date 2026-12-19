@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { flowWidths } from './flowWidth'
+import { arrowScale, flowStroke, flowWidths } from './flowWidth'
+import { FLOWS } from './simpleEconomyDiagram'
 import type { Deal, MarketDeals, SimState } from './simulation'
 
 function market(sale: Deal, buy: Deal): MarketDeals {
@@ -61,5 +62,29 @@ describe('flowWidths 流線粗細', () => {
     expect(small.r2).toBe(5)
     expect(huge.r2).toBe(5)
     expect(huge.r3).toBe(small.r3)
+  })
+})
+
+describe('箭頭隨線寬等比放大', () => {
+  const m2 = FLOWS.find((f) => f.id === 'm2')!
+
+  it('線寬 3.4 以下維持原大小,以上依線寬等比放大', () => {
+    expect(arrowScale(1.2)).toBe(1)
+    expect(arrowScale(3.4)).toBe(1)
+    expect(arrowScale(6.8)).toBe(2)
+  })
+
+  it('箭頭以箭尖為中心縮放,箭尖位置不變', () => {
+    // m2 的箭尖在 (490, 164)
+    expect(flowStroke(m2, 6.8).arrowTransform).toBe('translate(490 164) scale(2) translate(-490 -164)')
+  })
+
+  it('線尾縮到箭頭中段,粗線不會從箭尖兩側露出', () => {
+    // m2 終點 (490, 163),控制點在正上方:箭頭長 9 × 2 倍,縮回一半 = 9
+    const [, , end] = flowStroke(m2, 6.8).curve
+    expect(end[0]).toBeCloseTo(490)
+    expect(end[1]).toBeCloseTo(154)
+    // 原大小:縮回 4.5
+    expect(flowStroke(m2, 1.2).curve[2][1]).toBeCloseTo(158.5)
   })
 })

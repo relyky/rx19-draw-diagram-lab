@@ -745,3 +745,25 @@ describe('SimpleEconomyPage 流線粗細', () => {
     expect(FLOWS.map((f) => width(f.id))).toEqual(atDeath)
   })
 })
+
+describe('SimpleEconomyPage 箭頭隨線寬放大', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const flow = (id: string) => diagram().querySelector<SVGGElement>(`g.se-flow[data-flow="${id}"]`)!
+  const arrow = (id: string) => flow(id).querySelector('.se-arrow')!.getAttribute('transform')
+
+  it('細線維持原大小;最粗的流線箭頭放大,選取時再隨加粗放大', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(2100)
+    // 第 1 週:家戶的所得(m4)最粗 5,工資(m3)無成交最細
+    expect(arrow('m3')).toBe('translate(374 320) scale(1) translate(-374 -320)')
+    expect(arrow('m4')).toMatch(/scale\(1\.47\d*\)/)
+    fireEvent.click(within(diagram()).getByRole('button', { name: /^家戶的所得：貨幣流/ }))
+    // 選取後線寬 6.2,6.2 ÷ 3.4 ≈ 1.82
+    expect(arrow('m4')).toMatch(/scale\(1\.82\d*\)/)
+    expect(flow('m4').style.getPropertyValue('--se-flow-w')).toBe('6.2')
+  })
+})
