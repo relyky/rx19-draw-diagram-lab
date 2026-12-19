@@ -112,7 +112,6 @@ export const FLOWS: readonly DiagramFlow[] = [
 export interface DiagramNode {
   id: NodeId
   title: string
-  sub: string
   x: number
   y: number
   width: number
@@ -120,11 +119,12 @@ export interface DiagramNode {
   titleSize: number
 }
 
+/** 經濟主體顯示一行每週數值,市場顯示兩行(市場買入、市場賣出);流線端點都落在節點左右邊上。 */
 export const NODES: readonly DiagramNode[] = [
-  { id: 'hh', title: '家戶', sub: '你和你的鄰居', x: 20, y: 163, width: 130, height: 64, titleSize: 13.5 },
-  { id: 'firm', title: '企業', sub: '你和你的對手', x: 450, y: 163, width: 130, height: 64, titleSize: 13.5 },
-  { id: 'goods', title: '商品市場', sub: '你買單的地方', x: 225, y: 30, width: 150, height: 56, titleSize: 12.5 },
-  { id: 'factor', title: '勞動力市場', sub: '你上班的地方', x: 225, y: 304, width: 150, height: 56, titleSize: 12.5 },
+  { id: 'hh', title: '家戶', x: 20, y: 163, width: 130, height: 64, titleSize: 13.5 },
+  { id: 'firm', title: '企業', x: 450, y: 163, width: 130, height: 64, titleSize: 13.5 },
+  { id: 'goods', title: '商品市場', x: 225, y: 30, width: 150, height: 68, titleSize: 12.5 },
+  { id: 'factor', title: '勞動力市場', x: 225, y: 294, width: 150, height: 68, titleSize: 12.5 },
 ]
 
 export interface Transaction {

@@ -113,6 +113,15 @@ export interface StaminaSteps {
   returned: number
 }
 
+/** 一個交易週期內的商品進出(見 GLOSSARY:商品消耗數、商品生產數)。 */
+export interface WeeklyGoods {
+  /** 家戶補體力吃掉的商品,加上存貨腐壞損耗的商品。 */
+  goodsConsumed: number
+  /** 企業新生產的商品(含土地承載遞減),不含上週退回的商品。 */
+  goodsProduced: number
+}
+
+const NO_WEEKLY_GOODS: WeeklyGoods = { goodsConsumed: 0, goodsProduced: 0 }
 const EMPTY_YTD: YearToDate = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 }
 const NO_STAMINA_STEPS: StaminaSteps = { decay: 0, refill: 0, sent: 0, returned: 0 }
 
@@ -208,6 +217,8 @@ export interface SimState {
   staminaSteps: StaminaSteps
   /** 兩個市場的成交紀錄。 */
   deals: { goodsMarket: MarketDeals; laborMarket: MarketDeals }
+  /** 最近一個週期的商品消耗數與商品生產數。 */
+  weekly: WeeklyGoods
 }
 
 export function initialState(params: SimParams): SimState {
@@ -222,6 +233,7 @@ export function initialState(params: SimParams): SimState {
     trades: [],
     staminaSteps: NO_STAMINA_STEPS,
     deals: { goodsMarket: NO_DEALS, laborMarket: NO_DEALS },
+    weekly: NO_WEEKLY_GOODS,
   }
 }
 
@@ -359,6 +371,7 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   let staminaSent = 0
   let refill = 0
   let refillNeed = 0
+  let goodsConsumed = 0
   if (!dead) {
     spent = hh.money
     hh.money = 0
@@ -367,6 +380,7 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     refill = Math.min(Math.floor(hh.goods / goodsPerRefill), refillNeed)
     hh.stamina += refill
     hh.goods -= refill * goodsPerRefill
+    goodsConsumed += refill * goodsPerRefill
     if (params.fixedWorkStamina > 0) {
       // 永續規則:固定工時,飢餓時也照常工作(至少留 1 體力)
       staminaSent = Math.max(0, Math.min(params.fixedWorkStamina, hh.stamina - 1))
@@ -378,16 +392,19 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   }
   // 永續規則:家戶存貨腐壞
   if (params.spoilagePercent > 0) {
-    hh.goods -= Math.floor((hh.goods * params.spoilagePercent) / 100)
+    const spoiled = Math.floor((hh.goods * params.spoilagePercent) / 100)
+    hh.goods -= spoiled
+    goodsConsumed += spoiled
   }
 
   // 企業
   const goodsSent = firm.goods
   // 永續規則:土地承載,人口越多每單位勞動力產出越少(報酬遞減)
-  firm.goods =
+  const goodsProduced =
     params.landCapacity > 0
       ? Math.floor((firm.labor * params.goodsPerLabor * params.landCapacity) / (params.landCapacity + state.hh.population))
       : firm.labor * params.goodsPerLabor
+  firm.goods = goodsProduced
   firm.labor = 0
   let wage = 0
   if (firm.money > 0) {
@@ -475,5 +492,6 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
       goodsMarket: recordDeals(state.deals.goodsMarket, sale, purchase),
       laborMarket: recordDeals(state.deals.laborMarket, laborSale, hire),
     },
+    weekly: { goodsConsumed, goodsProduced },
   }
 }

@@ -555,3 +555,70 @@ describe('SimpleEconomyPage 最後一次成交', () => {
     expect(deal('勞動力')).toHaveTextContent(/^45\.4542 \| 1200$/)
   })
 })
+
+describe('SimpleEconomyPage 節點每週數值', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const node = (title: string) => within(diagram()).getByRole('button', { name: `${title}：節點` })
+  const lines = (title: string) => Array.from(node(title).querySelectorAll('.se-node-sub')).map((t) => t.textContent)
+
+  it('初始狀態(第 1 週前)全部顯示 0', () => {
+    render(<SimpleEconomyPage />)
+    expect(lines('家戶')).toEqual(['消耗 0'])
+    expect(lines('企業')).toEqual(['生產 0'])
+    expect(lines('商品市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
+    expect(lines('勞動力市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
+  })
+
+  it('市場以市場角度顯示成交:商品市場買入企業的銷售,勞動力市場買入家戶的勞動力出售', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(1000)
+    // 往的階段還沒入帳
+    expect(lines('商品市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
+    advance(1100)
+    // 企業賣 10000 商品得 50000;家戶賣 12 體力 × 100 人 = 1200 勞動力得 54545
+    expect(lines('商品市場')).toEqual(['買 10000｜付 50000', '賣 0｜收 0'])
+    expect(lines('勞動力市場')).toEqual(['買 1200｜付 54545', '賣 0｜收 0'])
+  })
+
+  it('家戶顯示商品消耗數、企業顯示商品生產數', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(6100)
+    // 第 3 週:補 20 體力 × 3 × 100 人;1088 勞動力 × 8 × 70 ÷ 170 = 3584
+    // 企業第 2 週沒有勞動力、產出 0,第 3 週沒有商品可賣,商品市場只有家戶的消費
+    expect(lines('家戶')).toEqual(['消耗 6000'])
+    expect(lines('企業')).toEqual(['生產 3584'])
+    expect(lines('商品市場')).toEqual(['買 0｜付 0', '賣 712｜收 8417'])
+    expect(lines('勞動力市場')).toEqual(['買 1200｜付 26474', '賣 731｜收 12500'])
+  })
+
+  it('家戶死亡後停在死亡那週的值', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    const maxStamina = screen.getByLabelText('最大體力')
+    await user.clear(maxStamina)
+    await user.type(maxStamina, '1')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    advance(2100)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    advance(4000)
+    expect(lines('家戶')).toEqual(['消耗 0'])
+    expect(lines('企業')).toEqual(['生產 0'])
+    expect(lines('商品市場')).toEqual(['買 10000｜付 50000', '賣 0｜收 0'])
+    expect(lines('勞動力市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
+  })
+
+  it('詳情面板的副標不變', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    await user.click(node('家戶'))
+    expect(within(drawer()).getByText('你和你的鄰居')).toBeInTheDocument()
+    await user.click(node('勞動力市場'))
+    expect(within(drawer()).getByText('你上班的地方')).toBeInTheDocument()
+  })
+})

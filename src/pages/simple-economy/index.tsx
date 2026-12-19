@@ -28,7 +28,7 @@ import {
   pathD,
   tokensAt,
 } from './simpleEconomyDiagram'
-import type { FlowKind, ItemId, Token } from './simpleEconomyDiagram'
+import type { FlowKind, ItemId, NodeId, Token } from './simpleEconomyDiagram'
 import './index.css'
 
 const FOOTNOTE = '圓點＝貨幣　方塊＝商品　菱形＝勞動力　｜　點選空白處或按 Esc 關閉說明'
@@ -111,13 +111,16 @@ interface Reading {
   below?: ReactNode
 }
 
+/** 返的階段從已結算值數到本週期結束時的值;死亡後停在已結算值。 */
+function countShown(tl: Timeline, now: number, next: number): Counted {
+  return tl.dead ? { value: now, dir: 0 } : countOnReturn(now, next, tl.elapsed)
+}
+
 function Readings({ items, tl }: { items: readonly Reading[]; tl: Timeline }) {
   return (
     <>
       {items.map((r) => {
-        const counted: Counted = tl.dead
-          ? { value: r.now, dir: 0 }
-          : (r.counted ?? countOnReturn(r.now, r.next, tl.elapsed))
+        const counted: Counted = (!tl.dead && r.counted) || countShown(tl, r.now, r.next)
         const format = r.format ?? ((v: number) => String(Math.round(v)))
         return (
           <div key={r.label}>
@@ -372,6 +375,29 @@ function TokenMark({ token }: { token: Token }) {
   )
 }
 
+/**
+ * 節點上的每週數值:家戶商品消耗數、企業商品生產數;市場以市場角度顯示市場買入、市場賣出。
+ * 和其他屬性一樣在返的階段計數,入帳時到位。
+ */
+function nodeLines(id: NodeId, tl: Timeline): string[] {
+  const shown = (of: (s: SimState) => number) => Math.round(countShown(tl, of(tl.sim), of(tl.pending)).value)
+  // 方向和交易名稱相反:主體的賣出(sale)是市場買入,主體的買入(buy)是市場賣出
+  const market = (m: DealMarket) => [
+    `買 ${shown((s) => s.deals[m].sale.qty)}｜付 ${shown((s) => s.deals[m].sale.amount)}`,
+    `賣 ${shown((s) => s.deals[m].buy.qty)}｜收 ${shown((s) => s.deals[m].buy.amount)}`,
+  ]
+  switch (id) {
+    case 'hh':
+      return [`消耗 ${shown((s) => s.weekly.goodsConsumed)}`]
+    case 'firm':
+      return [`生產 ${shown((s) => s.weekly.goodsProduced)}`]
+    case 'goods':
+      return market('goodsMarket')
+    case 'factor':
+      return market('laborMarket')
+  }
+}
+
 /** 家戶節點上的體力條:體力 ÷ 最大體力,跟著計數值伸縮。 */
 function StaminaBar({ x, y, width, counted, max }: { x: number; y: number; width: number; counted: Counted; max: number }) {
   const ratio = Math.min(1, Math.max(0, counted.value / max))
@@ -587,7 +613,8 @@ function SimpleEconomyPage() {
 
               {NODES.map((n) => {
                 const cx = n.x + n.width / 2
-                const tall = n.height === 64
+                const lines = nodeLines(n.id, tl)
+                const single = lines.length === 1
                 return (
                   <g
                     key={n.id}
@@ -599,12 +626,14 @@ function SimpleEconomyPage() {
                     {...pick(n.id)}
                   >
                     <rect x={n.x} y={n.y} width={n.width} height={n.height} rx={10} />
-                    <text x={cx} y={n.y + (tall ? 27 : 24)} textAnchor="middle" className="se-node-title" fontSize={n.titleSize}>
+                    <text x={cx} y={n.y + (single ? 27 : 22)} textAnchor="middle" className="se-node-title" fontSize={n.titleSize}>
                       {n.title}
                     </text>
-                    <text x={cx} y={n.y + (tall ? 46 : 42)} textAnchor="middle" className="se-node-sub">
-                      {n.sub}
-                    </text>
+                    {lines.map((line, i) => (
+                      <text key={i} x={cx} y={n.y + (single ? 46 : 41 + i * 15)} textAnchor="middle" className="se-node-sub">
+                        {line}
+                      </text>
+                    ))}
                     {n.id === 'hh' && (
                       <StaminaBar x={n.x + 14} y={n.y + n.height - 11} width={n.width - 28} counted={stamina} max={params.maxStamina} />
                     )}

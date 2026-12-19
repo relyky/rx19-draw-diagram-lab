@@ -489,3 +489,37 @@ describe('永續規則', () => {
     expect(Math.max(...tail)).toBeLessThanOrEqual(220)
   })
 })
+
+describe('stepCycle 商品消耗數與商品生產數', () => {
+  it('初始狀態皆為 0', () => {
+    expect(initialState(P).weekly).toEqual({ goodsConsumed: 0, goodsProduced: 0 })
+  })
+
+  it('商品消耗數:沒開腐壞時只算補體力吃掉的商品', () => {
+    // 體力 24−1=23,補 1 體力用 5 商品
+    const s = stepCycle(stateWith({ hh: { stamina: 24, goods: 1005 } }), P)
+    expect(s.weekly.goodsConsumed).toBe(5)
+  })
+
+  it('商品消耗數:補體力吃掉的加上腐壞損耗的', () => {
+    const Q: SimParams = { ...P, spoilagePercent: 10 }
+    // 補體力 5,剩 1000 腐壞 100
+    const s = stepCycle(stateWith({ hh: { stamina: 24, goods: 1005 } }), Q)
+    expect(s.weekly.goodsConsumed).toBe(105)
+  })
+
+  it('商品生產數:勞動力 × 勞動力產出比,不含上週退回的商品', () => {
+    // 市場沒有貨幣,企業的 10 商品全數退回
+    const s = stepCycle(stateWith({ firm: { goods: 10, labor: 7 }, goodsMarket: { money: 0 } }), P)
+    expect(s.weekly.goodsProduced).toBe(70)
+    expect(s.firm.goods).toBe(80)
+  })
+
+  it('商品生產數:啟用土地承載時套用遞減', () => {
+    const Q: SimParams = { ...P, initialPopulation: 50, landCapacity: 150 }
+    const s0 = initialState(Q)
+    const s = stepCycle({ ...s0, firm: { ...s0.firm, goods: 0, labor: 7 } }, Q)
+    // 7 × 10 × 150 ÷ 200 = 52.5 → 52
+    expect(s.weekly.goodsProduced).toBe(52)
+  })
+})
