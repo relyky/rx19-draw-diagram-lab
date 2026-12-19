@@ -1,6 +1,6 @@
 /**
  * 流線粗細:依該交易週期的成交流量,只在同一種流線(商品流、勞動力流、貨幣流)內比較(spec「流線粗細」)。
- * 貨幣流依成交金額、商品流與勞動力流依成交量;不含未賣出或找零而退回的部分。詞彙見 GLOSSARY.md。
+ * 貨幣流依成交金額、商品流與勞動力流依成交量;不含找零而退回的貨幣。詞彙見 GLOSSARY.md。
  */
 import { FLOWS, TRANSACTIONS } from './simpleEconomyDiagram'
 import type { DiagramFlow, FlowId, FlowKind, Point } from './simpleEconomyDiagram'

@@ -241,12 +241,12 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(value(nodeState('家戶'), '人口')).toHaveTextContent(/^7$/)
   })
 
-  it('永續規則一組五個欄位,預設開啟恆定乘積市場與土地承載 K 70,其餘為 0', () => {
+  it('永續規則一組四個欄位,預設開啟土地承載 K 70,其餘為 0', () => {
     render(<SimpleEconomyPage />)
     const sustain = screen.getByRole('group', { name: '永續規則' })
     const fields = within(sustain).getAllByRole('spinbutton')
-    expect(fields).toHaveLength(5)
-    expect(fields.map((f) => (f as HTMLInputElement).valueAsNumber)).toEqual([1, 70, 0, 0, 0])
+    expect(fields).toHaveLength(4)
+    expect(fields.map((f) => (f as HTMLInputElement).valueAsNumber)).toEqual([70, 0, 0, 0])
     expect(within(sustain).getByLabelText('土地承載 K')).toBeInTheDocument()
   })
 
@@ -469,7 +469,7 @@ describe('SimpleEconomyPage 價格走勢', () => {
     layoutChart()
     fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
     advance(2100)
-    // 恆定乘積:銷售 10000 得 50000 → 商品市場 50,000 ÷ 20,000;勞動力出售 1200 得 54545 → 45,455 ÷ 2,200
+    // 銷售 10000 得 50000 → 商品市場 50,000 ÷ 20,000;勞動力出售 1200 得 54545 → 45,455 ÷ 2,200
     expect(tip()).toHaveTextContent('第 1 年第 1 週')
     expect(tip()).toHaveTextContent('商品 牌價 2.5000|成交 5.0000|10000')
     expect(tip()).toHaveTextContent('勞動力 牌價 20.6614|成交 45.4542|1200')

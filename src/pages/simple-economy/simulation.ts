@@ -20,9 +20,7 @@ export interface SimParams {
   goodsMarketMoney: number
   laborMarketLabor: number
   laborMarketMoney: number
-  // ── 永續規則:皆為 0 時與原規則相同 ──
-  /** 恆定乘積市場:0 = 原規則(牌價取整成交),1 = 恆定乘積(貨幣 × 貨物 = 定值) */
-  constantProductMarket: number
+  // ── 永續規則:0 = 關閉 ──
   /** 土地承載 K:企業產出 × K ÷ (K + 人口);0 = 關閉 */
   landCapacity: number
   /** 饑荒每週減少人口 %:體力歸零時人口減少此比例、體力回到 1;0 = 關閉(全家死亡) */
@@ -35,7 +33,6 @@ export interface SimParams {
 
 /** 永續規則全部關閉。 */
 export const SUSTAIN_OFF = {
-  constantProductMarket: 0,
   landCapacity: 0,
   famineDieOffPercent: 0,
   fixedWorkStamina: 0,
@@ -44,7 +41,6 @@ export const SUSTAIN_OFF = {
 
 /** 實測可長期穩定人口的一組永續規則(預設其他參數下,第 50 年後人口約在 180–210 人間擺盪)。 */
 export const SUSTAIN_RECOMMENDED = {
-  constantProductMarket: 1,
   landCapacity: 150,
   famineDieOffPercent: 10,
   fixedWorkStamina: 8,
@@ -63,7 +59,6 @@ export const DEFAULT_PARAMS: SimParams = {
   laborMarketLabor: 1000,
   laborMarketMoney: 100000,
   ...SUSTAIN_OFF,
-  constantProductMarket: 1,
   landCapacity: 70,
 }
 
@@ -109,21 +104,19 @@ export interface StaminaSteps {
   refill: number
   /** 送去勞動力市場出售的體力(往)。 */
   sent: number
-  /** 未賣出而退回的體力(返)。 */
-  returned: number
 }
 
 /** 一個交易週期內的商品進出(見 GLOSSARY:商品消耗數、商品生產數)。 */
 export interface WeeklyGoods {
   /** 家戶補體力吃掉的商品,加上存貨腐壞損耗的商品。 */
   goodsConsumed: number
-  /** 企業新生產的商品(含土地承載遞減),不含上週退回的商品。 */
+  /** 企業新生產的商品(含土地承載遞減), */
   goodsProduced: number
 }
 
 const NO_WEEKLY_GOODS: WeeklyGoods = { goodsConsumed: 0, goodsProduced: 0 }
 const EMPTY_YTD: YearToDate = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 }
-const NO_STAMINA_STEPS: StaminaSteps = { decay: 0, refill: 0, sent: 0, returned: 0 }
+const NO_STAMINA_STEPS: StaminaSteps = { decay: 0, refill: 0, sent: 0 }
 
 /** 糧食充足率 = Σ補充實得 ÷ Σ補充需求;需求為 0 時視為 100%。 */
 export function foodSufficiency(ytd: Pick<YearToDate, 'refillGot' | 'refillNeed'>): number {
@@ -276,15 +269,6 @@ interface Market {
   money: number
 }
 
-/**
- * 成交價 = 交易前牌價以銀行家捨入取整。
- * 回傳 0 代表不成交:捨入後為 0,或市場貨物為 0 時牌價無意義。
- */
-function dealPrice(m: Market): number {
-  if (m.stock <= 0) return 0
-  return bankersRound(postedPrice(m.money, m.stock))
-}
-
 interface Fill {
   market: Market
   /** 成交量 */
@@ -294,50 +278,22 @@ interface Fill {
 }
 
 /**
- * 恆定乘積市場(貨幣 × 貨物 ≈ 定值):
+ * 恆定乘積市場(貨幣 × 貨物 ≈ 定值),兩個市場唯一的成交方式(docs/adr/0001):
  * 賣出 q 單位收到 floor(貨幣 × q ÷ (貨物 + q)),全數成交;
  * 送出 m 貨幣買到 floor(貨物 × m ÷ (貨幣 + m)),買不到任何一單位時全數找零。
- * 價格永遠大於 0,市場不會被買空,也不會因牌價取整為 0 而停止交易。
+ * 價格永遠大於 0,市場不會被買空。
  */
-function cpSell(m: Market, q: number): Fill {
+function sell(m: Market, q: number): Fill {
   if (q <= 0) return { market: m, qty: 0, amount: 0 }
   const amount = Math.floor((m.money * q) / (m.stock + q))
   return { market: { stock: m.stock + q, money: m.money - amount }, qty: q, amount }
 }
 
-function cpBuy(m: Market, money: number): Fill {
+function buy(m: Market, money: number): Fill {
   if (money <= 0) return { market: m, qty: 0, amount: 0 }
   const qty = Math.floor((m.stock * money) / (m.money + money))
   const amount = qty > 0 ? money : 0
   return { market: { stock: m.stock - qty, money: m.money + amount }, qty, amount }
-}
-
-/** 賣方送出 q 單位貨物。 */
-function sell(m: Market, q: number): Fill {
-  const p = dealPrice(m)
-  const qty = p === 0 ? 0 : Math.min(q, Math.floor(m.money / p))
-  const amount = qty * p
-  return { market: { stock: m.stock + qty, money: m.money - amount }, qty, amount }
-}
-
-/** 買方送出 money 貨幣。 */
-function buy(m: Market, money: number): Fill {
-  const p = dealPrice(m)
-  const qty = p === 0 ? 0 : Math.min(Math.floor(money / p), m.stock)
-  const amount = qty * p
-  return { market: { stock: m.stock - qty, money: m.money + amount }, qty, amount }
-}
-
-/**
- * 賣方以整份送出 lots 份、每份 lotSize 單位:只成交整份,不足一份的退回。
- * lotSize = 1 時與 sell 相同。
- */
-function sellInLots(m: Market, lots: number, lotSize: number): Fill & { lots: number } {
-  const p = dealPrice(m)
-  const soldLots = p === 0 ? 0 : Math.min(lots, Math.floor(m.money / (p * lotSize)))
-  const qty = soldLots * lotSize
-  const amount = qty * p
-  return { market: { stock: m.stock + qty, money: m.money - amount }, qty, amount, lots: soldLots }
 }
 
 export function stepCycle(state: SimState, params: SimParams): SimState {
@@ -346,8 +302,6 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   const firm = { ...state.firm }
   let goodsMarket: Market = { stock: state.goodsMarket.goods, money: state.goodsMarket.money }
   let laborMarket: Market = { stock: state.laborMarket.labor, money: state.laborMarket.money }
-
-  const cp = params.constantProductMarket > 0
 
   // 家戶
   hh.stamina -= 1
@@ -404,26 +358,22 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   }
 
   // 商品市場:先賣
-  const sale = cp ? cpSell(goodsMarket, goodsSent) : sell(goodsMarket, goodsSent)
+  const sale = sell(goodsMarket, goodsSent)
   goodsMarket = sale.market
   // 再買
-  const purchase = cp ? cpBuy(goodsMarket, spent) : buy(goodsMarket, spent)
+  const purchase = buy(goodsMarket, spent)
   goodsMarket = purchase.market
 
-  // 勞動力市場:先賣(勞動力 = 人口 × 交易體力,以人口為一份成交)
-  const laborSale = cp
-    ? { ...cpSell(laborMarket, staminaSent * hh.population), lots: staminaSent }
-    : sellInLots(laborMarket, staminaSent, hh.population)
+  // 勞動力市場:先賣(勞動力 = 人口 × 交易體力)
+  const laborSale = sell(laborMarket, staminaSent * hh.population)
   laborMarket = laborSale.market
   // 再買
-  const hire = cp ? cpBuy(laborMarket, wage) : buy(laborMarket, wage)
+  const hire = buy(laborMarket, wage)
   laborMarket = hire.market
 
-  // 返:入帳
+  // 返:入帳(賣出一律全數成交)
   firm.money += sale.amount
-  firm.goods += goodsSent - sale.qty
   hh.money += laborSale.amount
-  hh.stamina += staminaSent - laborSale.lots
   hh.goods += purchase.qty
   hh.money += spent - purchase.amount
   firm.labor += hire.qty
@@ -439,7 +389,6 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     decay: 1,
     refill,
     sent: staminaSent,
-    returned: staminaSent - laborSale.lots,
   }
 
   const cycle = state.cycle + 1

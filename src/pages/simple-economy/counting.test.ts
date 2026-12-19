@@ -22,24 +22,24 @@ describe('countOnReturn', () => {
 })
 
 describe('countStamina', () => {
-  const steps = { decay: 1, refill: 5, sent: 10, returned: 2 }
+  const steps = { decay: 1, refill: 5, sent: 10 }
   const q = LEG_MS / 4
 
   it.each([
     [0, 20, 0], // 週期開始
     [q, 19, 0], // 消耗完、補充剛開始
     [2 * q, 24, 0], // 補滿、送出剛開始
-    [LEG_MS, 14, 0], // 送出完、退回剛開始
-    [2 * LEG_MS, 16, 0], // 退回完
+    [LEG_MS, 14, 0], // 送出完
+    [2 * LEG_MS, 14, 0], // 返的階段不變
   ])('%i 毫秒時體力為 %i', (ms, value) => {
     expect(countStamina(20, steps, ms).value).toBeCloseTo(value, 10)
   })
 
-  it('四段的方向:消耗下數、補充上數、送出下數、退回上數', () => {
+  it('三段的方向:消耗下數、補充上數、送出下數;返的階段不在計數', () => {
     expect(countStamina(20, steps, q * 0.5).dir).toBe(-1)
     expect(countStamina(20, steps, q * 1.5).dir).toBe(1)
     expect(countStamina(20, steps, q * 3).dir).toBe(-1)
-    expect(countStamina(20, steps, LEG_MS * 1.5).dir).toBe(1)
+    expect(countStamina(20, steps, LEG_MS * 1.5).dir).toBe(0)
   })
 
   it('沒有補充時那段不算計數', () => {

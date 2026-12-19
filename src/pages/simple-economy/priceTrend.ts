@@ -120,20 +120,19 @@ export function formatPostedPrice(v: number | null): string {
   return v === null ? NONE : v.toFixed(4)
 }
 
-/** 成交價:原規則剛好為整數時顯示整數,否則到小數點後 4 位;恆定乘積市場一律 4 位。 */
-export function formatDealPrice(v: number | null, constantProduct: boolean): string {
-  if (v === null) return NONE
-  return !constantProduct && Number.isInteger(v) ? String(v) : v.toFixed(4)
+/** 成交價到小數點後 4 位;當週沒有成交為「—」。 */
+export function formatDealPrice(v: number | null): string {
+  return v === null ? NONE : v.toFixed(4)
 }
 
-function formatPrice(p: MarketPrice, kind: PriceKind, constantProduct: boolean): string {
-  return kind === 'posted' ? formatPostedPrice(p.posted) : formatDealPrice(p.deal, constantProduct)
+function formatPrice(p: MarketPrice, kind: PriceKind): string {
+  return kind === 'posted' ? formatPostedPrice(p.posted) : formatDealPrice(p.deal)
 }
 
 /** 提示框中一個市場的一列,例如「商品 牌價 10.0401|成交 10|12000」。 */
-export function marketTooltipRow(point: PricePoint, market: PriceMarket, constantProduct: boolean): string {
+export function marketTooltipRow(point: PricePoint, market: PriceMarket): string {
   const p = point[market]
-  const deal = p.deal === null ? NONE : `${formatDealPrice(p.deal, constantProduct)}|${p.qty}`
+  const deal = p.deal === null ? NONE : `${formatDealPrice(p.deal)}|${p.qty}`
   return `${MARKET_NAMES[market]} 牌價 ${formatPostedPrice(p.posted)}|成交 ${deal}`
 }
 
@@ -145,20 +144,20 @@ export interface PriceLegendItem {
 }
 
 /** 圖例四項(商品牌價、商品成交價、勞動力牌價、勞動力成交價)與目前值。 */
-export function priceLegend(point: PricePoint | undefined, constantProduct: boolean): PriceLegendItem[] {
+export function priceLegend(point: PricePoint | undefined): PriceLegendItem[] {
   return PRICE_MARKETS.flatMap((market) =>
     PRICE_KINDS.map((kind) => ({
       market,
       kind,
       name: `${MARKET_NAMES[market]}${KIND_NAMES[kind]}`,
-      value: point ? formatPrice(point[market], kind, constantProduct) : NONE,
+      value: point ? formatPrice(point[market], kind) : NONE,
     })),
   )
 }
 
 /** 依圖例順序列出目前值,例如「商品牌價 10.0000、商品成交價 —、…」。 */
-export function priceSummary(point: PricePoint | undefined, constantProduct: boolean): string {
-  return priceLegend(point, constantProduct)
+export function priceSummary(point: PricePoint | undefined): string {
+  return priceLegend(point)
     .map((i) => `${i.name} ${i.value}`)
     .join('、')
 }

@@ -169,7 +169,7 @@ function StatusBar({ tl }: { tl: Timeline }) {
   )
 }
 
-/** 家戶體力的計數值:四段(消耗、補充、送出、退回)。 */
+/** 家戶體力的計數值:三段(消耗、補充、送出)。 */
 function staminaShown(tl: Timeline): Counted {
   if (tl.dead) return { value: tl.sim.hh.stamina, dir: 0 }
   return countStamina(tl.sim.hh.stamina, tl.pending.staminaSteps, tl.elapsed)
@@ -267,7 +267,7 @@ const PARAM_GROUPS: readonly { id: ParamGroup; title: string; note: string }[] =
   {
     id: 'sustain',
     title: '永續規則',
-    note: '填 0 為關閉,與原規則相同。建議值:恆定乘積市場 1、土地承載 150、饑荒減少人口 10、固定工時 8、存貨腐壞 10。',
+    note: '填 0 為關閉。建議值:土地承載 150、饑荒減少人口 10、固定工時 8、存貨腐壞 10。',
   },
 ]
 
@@ -282,7 +282,6 @@ const PARAM_FIELDS: readonly { key: keyof SimParams; label: string; min: number;
   { key: 'sellThreshold', label: '賣體力門檻', min: 0, group: 'rule' },
   { key: 'goodsPerStamina', label: '商品消耗比', min: 1, group: 'rule' },
   { key: 'goodsPerLabor', label: '勞動力產出比', min: 0, group: 'rule' },
-  { key: 'constantProductMarket', label: '恆定乘積市場(0 關 / 1 開)', min: 0, max: 1, group: 'sustain' },
   { key: 'landCapacity', label: '土地承載 K', min: 0, group: 'sustain' },
   { key: 'famineDieOffPercent', label: '饑荒每週減少人口 %', min: 0, max: 100, group: 'sustain' },
   { key: 'fixedWorkStamina', label: '固定工時(每週出售體力)', min: 0, group: 'sustain' },
@@ -552,7 +551,6 @@ function SimpleEconomyPage() {
               </div>
             )}
 
-            {/* 原規則的成交價必為整數;恆定乘積市場帶小數 */}
             <StatusBar tl={tl} />
 
             <svg viewBox={VIEWBOX} role="img" aria-label="簡化經濟循環流量模型圖" className="se-diagram" onClick={clear}>
@@ -639,7 +637,7 @@ function SimpleEconomyPage() {
             <NodeStates tl={tl} />
           </div>
 
-          <PriceTrendCard history={priceHistory} constantProduct={params.constantProductMarket > 0} />
+          <PriceTrendCard history={priceHistory} />
 
           <MoneyDistributionCard history={moneyHistory} />
 

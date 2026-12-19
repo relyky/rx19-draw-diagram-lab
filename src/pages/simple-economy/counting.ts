@@ -44,8 +44,8 @@ export function countOnReturn(from: number, to: number, elapsedMs: number): Coun
 }
 
 /**
- * 家戶體力分四段:自然消耗、補充、送出(往)、退回(返)。
- * 1× 下:0–0.25 秒、0.25–0.5 秒、0.5–1 秒、1–2 秒。
+ * 家戶體力分三段,都在往的階段:自然消耗、補充、送出。
+ * 1× 下:0–0.25 秒、0.25–0.5 秒、0.5–1 秒;返的階段不變(賣出一律全數成交)。
  */
 export function countStamina(from: number, steps: StaminaSteps, elapsedMs: number): Counted {
   const q = LEG_MS / 4
@@ -55,7 +55,6 @@ export function countStamina(from: number, steps: StaminaSteps, elapsedMs: numbe
       { start: 0, end: q, delta: -steps.decay },
       { start: q, end: 2 * q, delta: steps.refill },
       { start: 2 * q, end: LEG_MS, delta: -steps.sent },
-      { start: LEG_MS, end: 2 * LEG_MS, delta: steps.returned },
     ],
     elapsedMs,
   )

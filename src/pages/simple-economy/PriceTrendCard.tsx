@@ -7,7 +7,7 @@ import { pointLabel } from './weeklyAxis'
 const Y_TICK_COUNT = 4
 
 /** 某一週兩個市場的牌價與成交價;放在參考線(viewBox x)靠圖中央的一側,不超出卡片。 */
-function Tooltip({ point, x, constantProduct }: { point: PricePoint; x: number; constantProduct: boolean }) {
+function Tooltip({ point, x }: { point: PricePoint; x: number }) {
   const ratio = x / PRICE_CHART.width
   const side = ratio < 0.5 ? { left: `${ratio * 100}%` } : { right: `${(1 - ratio) * 100}%` }
   return (
@@ -16,7 +16,7 @@ function Tooltip({ point, x, constantProduct }: { point: PricePoint; x: number; 
       {PRICE_MARKETS.map((m) => (
         <div key={m}>
           <i className={`se-price-swatch se-price-${m}`} aria-hidden="true" />
-          {marketTooltipRow(point, m, constantProduct)}
+          {marketTooltipRow(point, m)}
         </div>
       ))}
     </div>
@@ -24,7 +24,7 @@ function Tooltip({ point, x, constantProduct }: { point: PricePoint; x: number; 
 }
 
 /** 價格走勢卡片:兩個市場的牌價(實線)與成交價(虛線),雙 Y 軸折線圖,hover 查看任一週。 */
-export function PriceTrendCard({ history, constantProduct }: { history: readonly PricePoint[]; constantProduct: boolean }) {
+export function PriceTrendCard({ history }: { history: readonly PricePoint[] }) {
   // 只記游標的 x;週次每次重算,圖捲動時提示跟著換成游標下的那一週
   const [hoverX, setHoverX] = useState<number | null>(null)
   const chart = useMemo(() => priceChart(history), [history])
@@ -44,7 +44,7 @@ export function PriceTrendCard({ history, constantProduct }: { history: readonly
         商品市場(左軸)與勞動力市場(右軸)的牌價(實線)與當週成交價(虛線),每週記一點,保留最近 5 年。
       </p>
       <ul className="se-money-legend" aria-label="圖例">
-        {priceLegend(latest, constantProduct).map((i) => (
+        {priceLegend(latest).map((i) => (
           <li key={`${i.market}-${i.kind}`}>
             <i className={`se-price-key se-price-${i.market} se-price-${i.kind}`} aria-hidden="true" />
             {i.name} {i.value}
@@ -55,7 +55,7 @@ export function PriceTrendCard({ history, constantProduct }: { history: readonly
         <svg
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label={`價格走勢:${priceSummary(latest, constantProduct)}`}
+          aria-label={`價格走勢:${priceSummary(latest)}`}
           className="se-money-chart"
           onMouseMove={onMove}
           onMouseLeave={() => setHoverX(null)}
@@ -96,7 +96,7 @@ export function PriceTrendCard({ history, constantProduct }: { history: readonly
             />
           )}
         </svg>
-        {hovered && <Tooltip point={hovered} x={chart.x(hovered.cycle)} constantProduct={constantProduct} />}
+        {hovered && <Tooltip point={hovered} x={chart.x(hovered.cycle)} />}
       </div>
     </section>
   )

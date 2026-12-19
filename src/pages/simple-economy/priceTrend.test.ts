@@ -136,18 +136,13 @@ describe('priceChart', () => {
 })
 
 describe('formatDealPrice', () => {
-  it('原規則:剛好為整數顯示整數,否則到小數點後 4 位', () => {
-    expect(formatDealPrice(10, false)).toBe('10')
-    expect(formatDealPrice(127000 / 12000, false)).toBe('10.5833')
-  })
-
-  it('恆定乘積市場一律到小數點後 4 位', () => {
-    expect(formatDealPrice(10, true)).toBe('10.0000')
-    expect(formatDealPrice(9.90099, true)).toBe('9.9010')
+  it('一律到小數點後 4 位', () => {
+    expect(formatDealPrice(10)).toBe('10.0000')
+    expect(formatDealPrice(9.90099)).toBe('9.9010')
   })
 
   it('沒有成交價顯示「—」', () => {
-    expect(formatDealPrice(null, false)).toBe('—')
+    expect(formatDealPrice(null)).toBe('—')
   })
 })
 
@@ -159,11 +154,11 @@ describe('marketTooltipRow', () => {
   }
 
   it('每個市場一列:牌價|成交價|成交量', () => {
-    expect(marketTooltipRow(p, 'goodsMarket', false)).toBe('商品 牌價 10.0401|成交 10|12000')
+    expect(marketTooltipRow(p, 'goodsMarket')).toBe('商品 牌價 10.0401|成交 10.0000|12000')
   })
 
   it('沒有成交寫「成交 —」,牌價無意義寫「牌價 —」', () => {
-    expect(marketTooltipRow(p, 'laborMarket', false)).toBe('勞動力 牌價 —|成交 —')
+    expect(marketTooltipRow(p, 'laborMarket')).toBe('勞動力 牌價 —|成交 —')
   })
 })
 
@@ -175,7 +170,7 @@ describe('priceLegend / priceSummary', () => {
   }
 
   it('圖例四項:名稱與目前值', () => {
-    expect(priceLegend(p, false).map((i) => `${i.market}-${i.kind} ${i.name} ${i.value}`)).toEqual([
+    expect(priceLegend(p).map((i) => `${i.market}-${i.kind} ${i.name} ${i.value}`)).toEqual([
       'goodsMarket-posted 商品牌價 10.0000',
       'goodsMarket-deal 商品成交價 10.5833',
       'laborMarket-posted 勞動力牌價 97.6524',
@@ -184,10 +179,10 @@ describe('priceLegend / priceSummary', () => {
   })
 
   it('沒有資料時各項為「—」', () => {
-    expect(priceLegend(undefined, false).map((i) => i.value)).toEqual(['—', '—', '—', '—'])
+    expect(priceLegend(undefined).map((i) => i.value)).toEqual(['—', '—', '—', '—'])
   })
 
   it('摘要依圖例順序列出', () => {
-    expect(priceSummary(p, false)).toBe('商品牌價 10.0000、商品成交價 10.5833、勞動力牌價 97.6524、勞動力成交價 —')
+    expect(priceSummary(p)).toBe('商品牌價 10.0000、商品成交價 10.5833、勞動力牌價 97.6524、勞動力成交價 —')
   })
 })
