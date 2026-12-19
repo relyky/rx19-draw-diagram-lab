@@ -42,7 +42,7 @@ export const SUSTAIN_OFF = {
   spoilagePercent: 0,
 } as const satisfies Partial<SimParams>
 
-/** 實測可長期穩定人口的一組永續規則(預設其他參數下,第 50 年後人口約在 250–300 人間擺盪)。 */
+/** 實測可長期穩定人口的一組永續規則(預設其他參數下,第 50 年後人口約在 180–210 人間擺盪)。 */
 export const SUSTAIN_RECOMMENDED = {
   constantProductMarket: 1,
   landCapacity: 150,
@@ -56,14 +56,15 @@ export const DEFAULT_PARAMS: SimParams = {
   maxStamina: 24,
   sellThreshold: 3,
   goodsPerStamina: 3,
-  goodsPerLabor: 10,
-  // 市場與企業初始量 = 人口 1 時的平衡值 × 100,牌價與漲跌動態與人口 1 時相同
+  goodsPerLabor: 8,
   firmGoods: 10000,
-  goodsMarketGoods: 1000000,
-  goodsMarketMoney: 10000000,
-  laborMarketLabor: 100000,
-  laborMarketMoney: 10000000,
+  goodsMarketGoods: 10000,
+  goodsMarketMoney: 100000,
+  laborMarketLabor: 1000,
+  laborMarketMoney: 100000,
   ...SUSTAIN_OFF,
+  constantProductMarket: 1,
+  landCapacity: 70,
 }
 
 /** 1 年的交易週期數。 */

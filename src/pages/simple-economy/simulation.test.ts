@@ -238,14 +238,14 @@ describe('initialState', () => {
       maxStamina: 24,
       sellThreshold: 3,
       goodsPerStamina: 3,
-      goodsPerLabor: 10,
+      goodsPerLabor: 8,
       firmGoods: 10000,
-      goodsMarketGoods: 1000000,
-      goodsMarketMoney: 10000000,
-      laborMarketLabor: 100000,
-      laborMarketMoney: 10000000,
-      constantProductMarket: 0,
-      landCapacity: 0,
+      goodsMarketGoods: 10000,
+      goodsMarketMoney: 100000,
+      laborMarketLabor: 1000,
+      laborMarketMoney: 100000,
+      constantProductMarket: 1,
+      landCapacity: 70,
       famineDieOffPercent: 0,
       fixedWorkStamina: 0,
       spoilagePercent: 0,
@@ -256,8 +256,8 @@ describe('initialState', () => {
     const s = initialState(DEFAULT_PARAMS)
     expect(s.hh).toEqual({ population: 100, stamina: 24, goods: 0, money: 0 })
     expect(s.firm).toEqual({ goods: 10000, money: 0, labor: 0 })
-    expect(s.goodsMarket).toEqual({ goods: 1000000, money: 10000000 })
-    expect(s.laborMarket).toEqual({ labor: 100000, money: 10000000 })
+    expect(s.goodsMarket).toEqual({ goods: 10000, money: 100000 })
+    expect(s.laborMarket).toEqual({ labor: 1000, money: 100000 })
     expect(s.cycle).toBe(0)
     expect(s.dead).toBe(false)
   })
@@ -465,17 +465,17 @@ describe('永續規則', () => {
     expect(stepCycle(s0, Q).hh.goods).toBe(900)
   })
 
-  it('全部關閉時與原規則完全相同', () => {
-    let a = initialState(DEFAULT_PARAMS)
-    let b = initialState({ ...DEFAULT_PARAMS, ...SUSTAIN_OFF })
-    for (let i = 0; i < 20 * 52; i++) {
-      a = stepCycle(a, DEFAULT_PARAMS)
-      b = stepCycle(b, { ...DEFAULT_PARAMS, ...SUSTAIN_OFF })
-    }
-    expect(b).toEqual(a)
+  it('全部關閉時五個欄位皆為 0', () => {
+    expect(SUSTAIN_OFF).toEqual({
+      constantProductMarket: 0,
+      landCapacity: 0,
+      famineDieOffPercent: 0,
+      fixedWorkStamina: 0,
+      spoilagePercent: 0,
+    })
   })
 
-  it('建議值:預設參數下人口 100 年後仍在,且最後 50 年都在 200 到 350 人之間', () => {
+  it('建議值:預設參數下人口 100 年後仍在,且最後 50 年都在 170 到 220 人之間', () => {
     const Q: SimParams = { ...DEFAULT_PARAMS, ...SUSTAIN_RECOMMENDED }
     let s = initialState(Q)
     const pops: number[] = []
@@ -485,7 +485,7 @@ describe('永續規則', () => {
     }
     expect(s.dead).toBe(false)
     const tail = pops.slice(50)
-    expect(Math.min(...tail)).toBeGreaterThanOrEqual(200)
-    expect(Math.max(...tail)).toBeLessThanOrEqual(350)
+    expect(Math.min(...tail)).toBeGreaterThanOrEqual(170)
+    expect(Math.max(...tail)).toBeLessThanOrEqual(220)
   })
 })
