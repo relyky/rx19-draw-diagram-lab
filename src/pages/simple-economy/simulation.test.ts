@@ -127,6 +127,67 @@ describe('stepCycle', () => {
   })
 })
 
+describe('stepCycle 成交紀錄', () => {
+  const none = { amount: 0, qty: 0 }
+
+  it('初始狀態沒有任何成交', () => {
+    const s = initialState(P)
+    expect(s.deals.goodsMarket).toEqual({ sale: none, buy: none, last: null, prior: null })
+    expect(s.deals.laborMarket).toEqual({ sale: none, buy: none, last: null, prior: null })
+  })
+
+  it('第一週期:只有賣出成交,最後一次成交為賣出', () => {
+    const s = stepCycle(initialState(P), P)
+    // 企業賣 10 商品 @100;家戶賣 12 體力 @100;沒有消費與雇用
+    expect(s.deals.goodsMarket).toEqual({ sale: { amount: 1000, qty: 10 }, buy: none, last: { amount: 1000, qty: 10 }, prior: null })
+    expect(s.deals.laborMarket).toEqual({ sale: { amount: 1200, qty: 12 }, buy: none, last: { amount: 1200, qty: 12 }, prior: null })
+  })
+
+  it('第二週期:最後一次成交為買入;本週無賣出時,前一次沿用上週的成交', () => {
+    const s = stepCycle(stepCycle(initialState(P), P), P)
+    // 商品:無銷售;消費買 14 付 1148。勞動力:出售 5 得 395;雇用買 6 付 432
+    expect(s.deals.goodsMarket).toEqual({
+      sale: none,
+      buy: { amount: 1148, qty: 14 },
+      last: { amount: 1148, qty: 14 },
+      prior: { amount: 1000, qty: 10 },
+    })
+    expect(s.deals.laborMarket).toEqual({
+      sale: { amount: 395, qty: 5 },
+      buy: { amount: 432, qty: 6 },
+      last: { amount: 432, qty: 6 },
+      prior: { amount: 395, qty: 5 },
+    })
+  })
+
+  it('本週完全沒有成交時,沿用之前的最後一次成交', () => {
+    const s1 = stepCycle(initialState(P), P)
+    const frozen = { ...s1, goodsMarket: { goods: 1000, money: 10 }, firm: { ...s1.firm, goods: 10 }, hh: { ...s1.hh, money: 0 } }
+    const s = stepCycle(frozen, P)
+    // 成交價捨入為 0,銷售送出但不成交;家戶沒錢不消費
+    expect(s.deals.goodsMarket).toEqual({ sale: none, buy: none, last: { amount: 1000, qty: 10 }, prior: null })
+  })
+
+  it('恆定乘積市場:成交金額 ÷ 成交量 帶小數', () => {
+    const Q: SimParams = {
+      ...P,
+      constantProductMarket: 1,
+      firmGoods: 10000,
+      goodsMarketGoods: 1000000,
+      goodsMarketMoney: 10000000,
+    }
+    const s0 = initialState(Q)
+    const s = stepCycle({ ...s0, hh: { ...s0.hh, money: 100000 } }, Q)
+    // 銷售:floor(10⁷ × 10⁴ ÷ 1,010,000) = 99009;消費:floor(1,010,000 × 10⁵ ÷ 10,000,991) = 10098
+    expect(s.deals.goodsMarket).toEqual({
+      sale: { amount: 99009, qty: 10000 },
+      buy: { amount: 100000, qty: 10098 },
+      last: { amount: 100000, qty: 10098 },
+      prior: { amount: 99009, qty: 10000 },
+    })
+  })
+})
+
 describe('stepCycle 人口', () => {
   it('勞動力 = 人口 × 交易體力,按人口整除成交,未賣出的體力退回', () => {
     const Q: SimParams = { ...P, initialPopulation: 100, laborMarketLabor: 1000, laborMarketMoney: 100000 }

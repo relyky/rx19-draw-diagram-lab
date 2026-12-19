@@ -152,6 +152,45 @@ export function populationChange(population: number, sufficiency: number): numbe
   return bankersRound((population * growthRatePercent(sufficiency)) / 100)
 }
 
+/** 一筆交易的成交金額與成交量;成交量 0 代表未成交。成交價 = 成交金額 ÷ 成交量。 */
+export interface Deal {
+  amount: number
+  qty: number
+}
+
+/** 一個市場的成交紀錄。 */
+export interface MarketDeals {
+  /** 本週期的賣出(銷售/勞動力出售)。 */
+  sale: Deal
+  /** 本週期的買入(消費/勞動力雇用),在賣出之後。 */
+  buy: Deal
+  /** 至今最後一次成交(成交量 > 0);尚無成交為 null。 */
+  last: Deal | null
+  /** last 之前的那一次成交。 */
+  prior: Deal | null
+}
+
+const NO_DEAL: Deal = { amount: 0, qty: 0 }
+const NO_DEALS: MarketDeals = { sale: NO_DEAL, buy: NO_DEAL, last: null, prior: null }
+
+/** 依序記入本週期的賣出、買入,更新最後一次成交;只保留成交金額與成交量。 */
+function recordDeals(before: MarketDeals, saleFill: Deal, buyFill: Deal): MarketDeals {
+  const sale: Deal = { amount: saleFill.amount, qty: saleFill.qty }
+  const buy: Deal = { amount: buyFill.amount, qty: buyFill.qty }
+  let { last, prior } = before
+  for (const d of [sale, buy]) {
+    if (d.qty <= 0) continue
+    prior = last
+    last = d
+  }
+  return { sale, buy, last, prior }
+}
+
+/** 成交價 = 成交金額 ÷ 成交量。 */
+export function dealPriceOf(d: Deal): number {
+  return d.amount / d.qty
+}
+
 export interface SimState {
   /** 已完成的交易週期數。 */
   cycle: number
@@ -166,6 +205,8 @@ export interface SimState {
   trades: TxKind[]
   /** 最近一個週期家戶每人體力的變化明細。 */
   staminaSteps: StaminaSteps
+  /** 兩個市場的成交紀錄。 */
+  deals: { goodsMarket: MarketDeals; laborMarket: MarketDeals }
 }
 
 export function initialState(params: SimParams): SimState {
@@ -179,6 +220,7 @@ export function initialState(params: SimParams): SimState {
     stats: { years: [], current: EMPTY_YTD },
     trades: [],
     staminaSteps: NO_STAMINA_STEPS,
+    deals: { goodsMarket: NO_DEALS, laborMarket: NO_DEALS },
   }
 }
 
@@ -428,5 +470,9 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     stats,
     trades,
     staminaSteps,
+    deals: {
+      goodsMarket: recordDeals(state.deals.goodsMarket, sale, purchase),
+      laborMarket: recordDeals(state.deals.laborMarket, laborSale, hire),
+    },
   }
 }

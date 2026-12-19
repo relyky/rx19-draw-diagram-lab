@@ -412,3 +412,67 @@ describe('SimpleEconomyPage 貨幣分布', () => {
     expect(within(card()).getByRole('tooltip')).toHaveTextContent('第 1 年第 1 週')
   })
 })
+
+describe('SimpleEconomyPage 最後一次成交', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const deal = (market: string) => within(status()).getByLabelText(`${market}最後一次成交`)
+  const dealPart = (market: string, part: 'price' | 'qty') =>
+    deal(market).querySelector(`.se-deal-${part}`) as HTMLElement
+
+  it('尚無成交時顯示「—」', () => {
+    render(<SimpleEconomyPage />)
+    expect(deal('商品')).toHaveTextContent(/^—$/)
+    expect(deal('勞動力')).toHaveTextContent(/^—$/)
+  })
+
+  it('一個週期後顯示 [成交價] | [成交量],原規則為整數', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(2100)
+    // 銷售 10000 @10;勞動力出售 12 × 100 人 = 1200 @100
+    expect(deal('商品')).toHaveTextContent(/^10 \| 10000$/)
+    expect(deal('勞動力')).toHaveTextContent(/^100 \| 1200$/)
+  })
+
+  it('第二週期最後一次成交為買入,與前一次成交比較漲跌色', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(4100)
+    // 商品:消費 120000 @10 買 12000(前一次:銷售 10000 @10)
+    expect(deal('商品')).toHaveTextContent(/^10 \| 12000$/)
+    expect(dealPart('商品', 'price')).not.toHaveClass('se-up')
+    expect(dealPart('商品', 'price')).not.toHaveClass('se-down')
+    expect(dealPart('商品', 'qty')).toHaveClass('se-up')
+    // 勞動力:出售 500 @98,接著雇用 50000 元 @97 買 515
+    expect(deal('勞動力')).toHaveTextContent(/^97 \| 515$/)
+    expect(dealPart('勞動力', 'price')).toHaveClass('se-down')
+    expect(dealPart('勞動力', 'qty')).toHaveClass('se-up')
+  })
+
+  it('返的前半段計數到賣出,計數中依方向上色', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    advance(2000 + 1000 + 250)
+    // 勞動力:1200 → 500(出售)
+    const qty = Number(dealPart('勞動力', 'qty').textContent)
+    expect(qty).toBeGreaterThan(500)
+    expect(qty).toBeLessThan(1200)
+    expect(dealPart('勞動力', 'qty')).toHaveClass('se-down')
+  })
+
+  it('恆定乘積市場的成交價顯示到小數點後 4 位', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    const cp = screen.getByLabelText('恆定乘積市場(0 關 / 1 開)')
+    await user.clear(cp)
+    await user.type(cp, '1')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    advance(2100)
+    // 銷售:floor(10⁷ × 10⁴ ÷ 1,010,000) = 99009 ÷ 10000
+    expect(deal('商品')).toHaveTextContent(/^9\.9009 \| 10000$/)
+  })
+})
