@@ -4,7 +4,7 @@
  */
 
 export interface SimParams {
-  /** 家戶初始人口:勞動力 = 人口 × 交易體力;人口每年依糧食充足率增減 */
+  /** 家戶初始人口:勞動力 = 人口 × 交易體力;人口每 4 週結算減少、每年結算增加 */
   initialPopulation: number
   /** 最大體力(每人) */
   maxStamina: number
@@ -64,6 +64,8 @@ export const DEFAULT_PARAMS: SimParams = {
 
 /** 1 年的交易週期數。 */
 export const CYCLES_PER_YEAR = 52
+/** 1 期(人口減少的結算單位)的交易週期數;1 年 13 期。 */
+export const CYCLES_PER_PERIOD = 4
 /** GDP / GTV 保留的年數。 */
 export const KEPT_YEARS = 5
 
@@ -80,20 +82,26 @@ export interface YearStat {
   sufficiency: number
 }
 
-export interface YearToDate {
+/** 一段期間的補體力累計,用來算糧食充足率。 */
+export interface RefillTally {
+  /** Σ補充實得(體力)。 */
+  refillGot: number
+  /** Σ補充需求(最大體力 − 補充前體力)。 */
+  refillNeed: number
+}
+
+export interface YearToDate extends RefillTally {
   gdp: number
   gtv: number
-  /** 今年 Σ補充實得(體力)。 */
-  refillGot: number
-  /** 今年 Σ補充需求(最大體力 − 補充前體力)。 */
-  refillNeed: number
 }
 
 export interface Stats {
   /** 已結束的年度,最舊在前,最多 KEPT_YEARS 筆。 */
   years: YearStat[]
-  /** 今年累計中。 */
+  /** 今年累計中;當年糧食充足率決定年底的人口增加。 */
   current: YearToDate
+  /** 本期(4 週)累計中;本期糧食充足率決定期末的人口減少。 */
+  period: RefillTally
 }
 
 /** 本週期家戶每人體力的變化明細,依發生順序;供計數動畫使用。 */
@@ -118,43 +126,74 @@ export interface WeeklyValues {
 
 const NO_WEEKLY: WeeklyValues = { goodsConsumed: 0, goodsProduced: 0, staminaAfterRefill: 0 }
 const EMPTY_YTD: YearToDate = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 }
+const EMPTY_TALLY: RefillTally = { refillGot: 0, refillNeed: 0 }
 const NO_STAMINA_STEPS: StaminaSteps = { decay: 0, refill: 0, sent: 0 }
 
 /** 糧食充足率 = Σ補充實得 ÷ Σ補充需求;需求為 0 時視為 100%。 */
-export function foodSufficiency(ytd: Pick<YearToDate, 'refillGot' | 'refillNeed'>): number {
-  return ytd.refillNeed === 0 ? 1 : ytd.refillGot / ytd.refillNeed
+export function foodSufficiency(tally: RefillTally): number {
+  return tally.refillNeed === 0 ? 1 : tally.refillGot / tally.refillNeed
 }
 
-/** 糧食充足率 → 年增減率(%)的對照點,點與點之間線性內插。 */
-const GROWTH_POINTS: readonly (readonly [number, number])[] = [
-  [0.3, -10],
-  [0.4, -6],
-  [0.5, -3],
-  [0.6, 0],
+type CurvePoints = readonly (readonly [number, number])[]
+
+/** 依充足率由小到大的對照點線性內插,兩端之外取端點值。 */
+function interpolate(points: CurvePoints, x: number): number {
+  const first = points[0]
+  const last = points[points.length - 1]
+  if (x <= first[0]) return first[1]
+  if (x >= last[0]) return last[1]
+  for (let i = 1; i < points.length; i++) {
+    const [x1, y1] = points[i]
+    if (x > x1) continue
+    const [x0, y0] = points[i - 1]
+    return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0)
+  }
+  return last[1]
+}
+
+/** 當年糧食充足率 → 年增加率(%)。 */
+const ANNUAL_GROWTH_POINTS: CurvePoints = [
   [0.7, 0],
   [0.8, 3],
   [0.9, 4],
   [1.0, 5],
 ]
 
-/** 人口年增減率(%):100% 以上封頂 +5%,30% 以下一律 -10%。 */
-export function growthRatePercent(sufficiency: number): number {
-  const first = GROWTH_POINTS[0]
-  const last = GROWTH_POINTS[GROWTH_POINTS.length - 1]
-  if (sufficiency <= first[0]) return first[1]
-  if (sufficiency >= last[0]) return last[1]
-  for (let i = 1; i < GROWTH_POINTS.length; i++) {
-    const [x1, y1] = GROWTH_POINTS[i]
-    if (sufficiency > x1) continue
-    const [x0, y0] = GROWTH_POINTS[i - 1]
-    return y0 + ((y1 - y0) * (sufficiency - x0)) / (x1 - x0)
-  }
-  return last[1]
+/** 本期糧食充足率 → 每 4 週減少率(%)。 */
+const PERIOD_DECLINE_POINTS: CurvePoints = [
+  [0, 10],
+  [0.1, 6],
+  [0.2, 3.3],
+  [0.3, 1.7],
+  [0.4, 0.8],
+  [0.5, 0.4],
+  [0.6, 0],
+]
+
+/** 年增加率(%):70% 以下一律 0,100% 以上封頂 5。 */
+export function annualGrowthPercent(sufficiency: number): number {
+  return interpolate(ANNUAL_GROWTH_POINTS, sufficiency)
 }
 
-/** 年度人口增減人數 = 銀行家捨入(人口 × 增減率)。 */
-export function populationChange(population: number, sufficiency: number): number {
-  return bankersRound((population * growthRatePercent(sufficiency)) / 100)
+/** 每 4 週減少率(%,正值):60% 以上一律 0,0% 為 10。 */
+export function periodDeclinePercent(sufficiency: number): number {
+  return interpolate(PERIOD_DECLINE_POINTS, sufficiency)
+}
+
+/** 年度增加人數 = 銀行家捨入(人口 × 年增加率)。 */
+export function annualGrowth(population: number, sufficiency: number): number {
+  return bankersRound((population * annualGrowthPercent(sufficiency)) / 100)
+}
+
+/** 本期減少:待減人數累加 人口 × 減少率,取整數部分扣人口,小數留到下一期。 */
+export function periodDecline(
+  population: number,
+  pending: number,
+  sufficiency: number,
+): { decline: number; pending: number } {
+  const total = pending + (population * periodDeclinePercent(sufficiency)) / 100
+  const decline = Math.min(population, Math.floor(total))
+  return { decline, pending: total - decline }
 }
 
 /** 一筆交易的成交金額與成交量;成交量 0 代表未成交。成交價 = 成交金額 ÷ 成交量。 */
@@ -192,6 +231,8 @@ export interface SimState {
   laborMarket: { labor: number; money: number }
   dead: boolean
   stats: Stats
+  /** 待減人數:尚未扣掉的人口減少小數累計,跨期、跨年保留。 */
+  pendingDecline: number
   /** 最近一個週期發起的交易,依處理順序。 */
   trades: TxKind[]
   /** 最近一個週期家戶每人體力的變化明細。 */
@@ -210,7 +251,8 @@ export function initialState(params: SimParams): SimState {
     goodsMarket: { goods: params.goodsMarketGoods, money: params.goodsMarketMoney },
     laborMarket: { labor: params.laborMarketLabor, money: params.laborMarketMoney },
     dead: false,
-    stats: { years: [], current: EMPTY_YTD },
+    stats: { years: [], current: EMPTY_YTD, period: EMPTY_TALLY },
+    pendingDecline: 0,
     trades: [],
     staminaSteps: NO_STAMINA_STEPS,
     deals: { goodsMarket: NO_DEALS, laborMarket: NO_DEALS },
@@ -403,15 +445,27 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     refillGot: ytd.refillGot + refill,
     refillNeed: ytd.refillNeed + refillNeed,
   }
-  let stats: Stats = { years: state.stats.years, current }
+  const tally = state.stats.period
+  let period: RefillTally = { refillGot: tally.refillGot + refill, refillNeed: tally.refillNeed + refillNeed }
+  let years = state.stats.years
+  let ytdAfter = current
+  let pendingDecline = state.pendingDecline
   let starved = false
-  if (cycle % CYCLES_PER_YEAR === 0) {
-    // 年度結算:先結算人口(體力歸零死亡的那週不結算),再寫入年度表格
-    const sufficiency = foodSufficiency(current)
+  // 體力歸零死亡的那週不結算人口
+  if (cycle % CYCLES_PER_PERIOD === 0) {
+    // 每 4 週結算人口減少
     if (!dead) {
-      hh.population = Math.max(0, hh.population + populationChange(hh.population, sufficiency))
+      const settled = periodDecline(hh.population, pendingDecline, foodSufficiency(period))
+      hh.population -= settled.decline
+      pendingDecline = settled.pending
       starved = hh.population === 0
     }
+    period = EMPTY_TALLY
+  }
+  if (cycle % CYCLES_PER_YEAR === 0) {
+    // 年度結算:先做完當期減少,再結算增加,最後寫入年度表格
+    const sufficiency = foodSufficiency(current)
+    if (!dead && !starved) hh.population += annualGrowth(hh.population, sufficiency)
     const year: YearStat = {
       year: cycle / CYCLES_PER_YEAR,
       gdp: current.gdp,
@@ -419,8 +473,10 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
       population: hh.population,
       sufficiency,
     }
-    stats = { years: [...state.stats.years, year].slice(-KEPT_YEARS), current: EMPTY_YTD }
+    years = [...years, year].slice(-KEPT_YEARS)
+    ytdAfter = EMPTY_YTD
   }
+  const stats: Stats = { years, current: ytdAfter, period }
 
   return {
     cycle,
@@ -430,6 +486,7 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     laborMarket: { labor: laborMarket.stock, money: laborMarket.money },
     dead: dead || starved,
     stats,
+    pendingDecline,
     trades,
     staminaSteps,
     deals: {

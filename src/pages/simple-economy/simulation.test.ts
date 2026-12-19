@@ -3,13 +3,15 @@ import {
   DEFAULT_PARAMS,
   SUSTAIN_OFF,
   SUSTAIN_RECOMMENDED,
+  annualGrowth,
+  annualGrowthPercent,
   foodSufficiency,
   formatTime,
-  growthRatePercent,
   initialState,
   goodsStock,
   moneySupply,
-  populationChange,
+  periodDecline,
+  periodDeclinePercent,
   postedPrice,
   stepCycle,
 } from './simulation'
@@ -30,6 +32,9 @@ const P: SimParams = {
   laborMarketMoney: 10800,
   ...SUSTAIN_OFF,
 }
+
+const NO_TALLY = { refillGot: 0, refillNeed: 0 }
+const NO_YTD = { gdp: 0, gtv: 0, ...NO_TALLY }
 
 /** 以預設初始值為底,覆寫部分屬性。 */
 function stateWith(patch: {
@@ -242,17 +247,19 @@ describe('統計', () => {
 
   it('第 52 週結束時把今年歸檔並重新累計', () => {
     const current = { gdp: 7, gtv: 9, refillGot: 50, refillNeed: 49 }
-    const s0 = { ...initialState(P), cycle: 51, stats: { years: [], current } }
+    const s0 = { ...initialState(P), cycle: 51, stats: { years: [], current, period: NO_TALLY } }
     const s = stepCycle(s0, P)
     // 本週需求 1、實得 0 → 50/50 = 100%;人口 1 × 5% = 0.05 → 0
+    // 本期 0/1 = 0% → 待減 0.1,不到 1 人
     expect(s.stats.years).toEqual([{ year: 1, gdp: 7, gtv: 9 + 900 + 1080, population: 1, sufficiency: 1 }])
     expect(s.stats.current).toEqual({ gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 })
+    expect(s.stats.period).toEqual(NO_TALLY)
   })
 
   it('只保留最近 5 年', () => {
     const years = [1, 2, 3, 4, 5].map((year) => ({ year, gdp: year, gtv: year, population: 1, sufficiency: 1 }))
     const current = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 }
-    const s0 = { ...initialState(P), cycle: 6 * 52 - 1, stats: { years, current } }
+    const s0 = { ...initialState(P), cycle: 6 * 52 - 1, stats: { years, current, period: NO_TALLY } }
     const s = stepCycle(s0, P)
     expect(s.stats.years.map((y) => y.year)).toEqual([2, 3, 4, 5, 6])
   })
@@ -284,28 +291,52 @@ describe('糧食充足率與人口增減', () => {
     [0.8, 3],
     [0.75, 1.5],
     [0.7, 0],
-    [0.65, 0],
+    [0.5, 0],
+    [0, 0],
+  ])('當年充足率 %f → 年增加率 %f%%', (sufficiency, pct) => {
+    expect(annualGrowthPercent(sufficiency)).toBeCloseTo(pct, 10)
+  })
+
+  it.each([
+    [1, 0],
     [0.6, 0],
-    [0.55, -1.5],
-    [0.5, -3],
-    [0.45, -4.5],
-    [0.4, -6],
-    [0.35, -8],
-    [0.3, -10],
-    [0.1, -10],
-  ])('充足率 %f → 年增減率 %f%%', (sufficiency, pct) => {
-    expect(growthRatePercent(sufficiency)).toBeCloseTo(pct, 10)
+    [0.55, 0.2],
+    [0.5, 0.4],
+    [0.45, 0.6],
+    [0.4, 0.8],
+    [0.3, 1.7],
+    [0.25, 2.5],
+    [0.2, 3.3],
+    [0.1, 6],
+    [0.05, 8],
+    [0, 10],
+  ])('本期充足率 %f → 每 4 週減少率 %f%%', (sufficiency, pct) => {
+    expect(periodDeclinePercent(sufficiency)).toBeCloseTo(pct, 10)
   })
 
   it.each([
     [100, 1, 5],
-    [100, 0.5, -3],
-    [100, 0.2, -10],
+    [100, 0.5, 0], // 70% 以下不增加
     [10, 1, 0], // 0.5 → 0(偶數)
     [30, 1, 2], // 1.5 → 2(偶數)
     [10, 0.8, 0], // 0.3 → 0:小人口被捨入吃掉
-  ])('人口 %i、充足率 %f → 增減 %i 人', (population, sufficiency, change) => {
-    expect(populationChange(population, sufficiency)).toBe(change)
+  ])('人口 %i、當年充足率 %f → 增加 %i 人', (population, sufficiency, change) => {
+    expect(annualGrowth(population, sufficiency)).toBe(change)
+  })
+
+  it('本期減少以待減人數累計小數:100 人、50% 連續 3 期,第 3 期才扣 1 人', () => {
+    const a = periodDecline(100, 0, 0.5)
+    expect(a.decline).toBe(0)
+    expect(a.pending).toBeCloseTo(0.4, 10)
+    const b = periodDecline(100, a.pending, 0.5)
+    expect(b.decline).toBe(0)
+    const c = periodDecline(100, b.pending, 0.5)
+    expect(c.decline).toBe(1)
+    expect(c.pending).toBeCloseTo(0.2, 10)
+  })
+
+  it('本期減少不超過人口', () => {
+    expect(periodDecline(1, 5, 0)).toEqual({ decline: 1, pending: 4.1 })
   })
 
   it('每週累計補充需求與實得,並回傳體力明細', () => {
@@ -318,8 +349,9 @@ describe('糧食充足率與人口增減', () => {
   it('第 52 週入帳後結算人口,年度表格記結算後的人口', () => {
     const Q: SimParams = { ...P, initialPopulation: 100 }
     const current = { gdp: 0, gtv: 0, refillGot: 100, refillNeed: 99 }
-    const s = stepCycle({ ...initialState(Q), cycle: 51, stats: { years: [], current } }, Q)
-    // 本週需求 1 → 100/100 = 100% → +5%
+    const period = { refillGot: 3, refillNeed: 2 }
+    const s = stepCycle({ ...initialState(Q), cycle: 51, stats: { years: [], current, period } }, Q)
+    // 本週需求 1 → 當年 100/100 = 100% → +5%;本期 3/3 = 100% → 不減少
     expect(s.hh.population).toBe(105)
     expect(s.stats.years[0]).toMatchObject({ population: 105, sufficiency: 1 })
     expect(s.dead).toBe(false)
@@ -328,15 +360,63 @@ describe('糧食充足率與人口增減', () => {
   it('其他週不結算人口', () => {
     const Q: SimParams = { ...P, initialPopulation: 100 }
     const current = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 99 }
-    const s = stepCycle({ ...initialState(Q), cycle: 50, stats: { years: [], current } }, Q)
+    const period = { refillGot: 0, refillNeed: 99 }
+    const s = stepCycle({ ...initialState(Q), cycle: 50, stats: { years: [], current, period } }, Q)
+    // 第 51 週:不是 4 的倍數,也不是年底
     expect(s.hh.population).toBe(100)
+    expect(s.stats.period).toEqual({ refillGot: 0, refillNeed: 100 })
+  })
+
+  it('每 4 週依本期充足率結算減少,本期歸零,當年照常累計', () => {
+    const Q: SimParams = { ...P, initialPopulation: 100 }
+    const current = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 10 }
+    const period = { refillGot: 0, refillNeed: 10 }
+    const s = stepCycle({ ...initialState(Q), cycle: 3, stats: { years: [], current, period } }, Q)
+    // 本週需求 1 → 本期 0/11 = 0% → 100 × 10% = 10 人
+    expect(s.hh.population).toBe(90)
+    expect(s.pendingDecline).toBeCloseTo(0, 10)
+    expect(s.stats.period).toEqual(NO_TALLY)
+    expect(s.stats.current).toMatchObject({ refillGot: 0, refillNeed: 11 })
+    expect(s.dead).toBe(false)
+  })
+
+  it('待減人數跨期保留,開局為 0', () => {
+    const Q: SimParams = { ...P, initialPopulation: 100 }
+    expect(initialState(Q).pendingDecline).toBe(0)
+    const period = { refillGot: 5, refillNeed: 9 }
+    const s0 = { ...initialState(Q), cycle: 3, pendingDecline: 0.7, stats: { years: [], current: NO_YTD, period } }
+    // 本期 5/10 = 50% → 0.7 + 0.4 = 1.1 → 扣 1 人,留 0.1
+    const s = stepCycle(s0, Q)
+    expect(s.hh.population).toBe(99)
+    expect(s.pendingDecline).toBeCloseTo(0.1, 10)
+    // 非結算週保留原值
+    expect(stepCycle(s, Q).pendingDecline).toBeCloseTo(0.1, 10)
+  })
+
+  it('第 52 週先減後增:增加以減少後的人口計算', () => {
+    const Q: SimParams = { ...P, initialPopulation: 100 }
+    const current = { gdp: 0, gtv: 0, refillGot: 100, refillNeed: 99 }
+    const period = { refillGot: 0, refillNeed: 0 }
+    const s = stepCycle({ ...initialState(Q), cycle: 51, stats: { years: [], current, period } }, Q)
+    // 本期 0/1 = 0% → 減 10 人 → 90;當年 100% → 90 × 5% = 4.5 → 4(偶數)
+    expect(s.hh.population).toBe(94)
+    expect(s.stats.years[0]).toMatchObject({ population: 94, sufficiency: 1 })
+  })
+
+  it('本期減少使人口歸零即死亡', () => {
+    const s0 = { ...initialState(P), cycle: 3, pendingDecline: 0.95 }
+    // 人口 1、本期 0/1 = 0% → 0.95 + 0.1 = 1.05 → 扣 1 人
+    const s = stepCycle(s0, P)
+    expect(s.hh.population).toBe(0)
+    expect(s.dead).toBe(true)
   })
 
   it('第 52 週因體力歸零死亡時不結算人口', () => {
     const Q: SimParams = { ...P, initialPopulation: 100 }
     const s0 = initialState(Q)
     const current = { gdp: 0, gtv: 0, refillGot: 100, refillNeed: 100 }
-    const s = stepCycle({ ...s0, cycle: 51, hh: { ...s0.hh, stamina: 1 }, stats: { years: [], current } }, Q)
+    const period = { refillGot: 0, refillNeed: 100 }
+    const s = stepCycle({ ...s0, cycle: 51, hh: { ...s0.hh, stamina: 1 }, stats: { years: [], current, period } }, Q)
     expect(s.dead).toBe(true)
     expect(s.hh.population).toBe(100)
   })
