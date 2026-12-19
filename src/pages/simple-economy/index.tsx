@@ -350,7 +350,7 @@ function TokenMark({ token }: { token: Token }) {
 type LinePart = string | { value: number; className: string }
 
 /**
- * 節點上的每週數值:家戶商品消耗數、企業商品生產數;市場以市場角度顯示市場買入、市場賣出。
+ * 節點上的每週數值:家戶商品消耗數與補充後體力、企業商品生產數;市場以市場角度顯示市場買入、市場賣出。
  * 這些是交易週期的量,不計數:返抵達入帳時直接跳到新值,各自與上一週期比較著色。
  * 第 1 週前 sim 與 prev 相同、不著色;死亡後兩者停住,值與顏色都不再變動。
  */
@@ -366,7 +366,7 @@ function nodeLines(id: NodeId, tl: Timeline): LinePart[][] {
   ]
   switch (id) {
     case 'hh':
-      return [['消耗 ', num((s) => s.weekly.goodsConsumed)]]
+      return [['消耗 ', num((s) => s.weekly.goodsConsumed), '｜補後 ', num((s) => s.weekly.staminaAfterRefill)]]
     case 'firm':
       return [['生產 ', num((s) => s.weekly.goodsProduced)]]
     case 'goods':

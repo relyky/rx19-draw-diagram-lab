@@ -106,15 +106,17 @@ export interface StaminaSteps {
   sent: number
 }
 
-/** 一個交易週期內的商品進出(見 GLOSSARY:商品消耗數、商品生產數)。 */
-export interface WeeklyGoods {
+/** 一個交易週期的每週數值(見 GLOSSARY:商品消耗數、商品生產數、補充後體力)。 */
+export interface WeeklyValues {
   /** 家戶補體力吃掉的商品,加上存貨腐壞損耗的商品。 */
   goodsConsumed: number
   /** 企業新生產的商品(含土地承載遞減), */
   goodsProduced: number
+  /** 家戶補充體力後、送出出售前的每人體力;死亡那週為 0。 */
+  staminaAfterRefill: number
 }
 
-const NO_WEEKLY_GOODS: WeeklyGoods = { goodsConsumed: 0, goodsProduced: 0 }
+const NO_WEEKLY: WeeklyValues = { goodsConsumed: 0, goodsProduced: 0, staminaAfterRefill: 0 }
 const EMPTY_YTD: YearToDate = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 }
 const NO_STAMINA_STEPS: StaminaSteps = { decay: 0, refill: 0, sent: 0 }
 
@@ -197,7 +199,7 @@ export interface SimState {
   /** 兩個市場的成交紀錄。 */
   deals: { goodsMarket: MarketDeals; laborMarket: MarketDeals }
   /** 最近一個週期的商品消耗數與商品生產數。 */
-  weekly: WeeklyGoods
+  weekly: WeeklyValues
 }
 
 export function initialState(params: SimParams): SimState {
@@ -212,7 +214,7 @@ export function initialState(params: SimParams): SimState {
     trades: [],
     staminaSteps: NO_STAMINA_STEPS,
     deals: { goodsMarket: NO_DEALS, laborMarket: NO_DEALS },
-    weekly: NO_WEEKLY_GOODS,
+    weekly: NO_WEEKLY,
   }
 }
 
@@ -317,6 +319,7 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   let refill = 0
   let refillNeed = 0
   let goodsConsumed = 0
+  let staminaAfterRefill = 0
   if (!dead) {
     spent = hh.money
     hh.money = 0
@@ -326,6 +329,7 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     hh.stamina += refill
     hh.goods -= refill * goodsPerRefill
     goodsConsumed += refill * goodsPerRefill
+    staminaAfterRefill = hh.stamina
     if (params.fixedWorkStamina > 0) {
       // 永續規則:固定工時,飢餓時也照常工作(至少留 1 體力)
       staminaSent = Math.max(0, Math.min(params.fixedWorkStamina, hh.stamina - 1))
@@ -432,6 +436,6 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
       goodsMarket: recordDeals(sale, purchase),
       laborMarket: recordDeals(laborSale, hire),
     },
-    weekly: { goodsConsumed, goodsProduced },
+    weekly: { goodsConsumed, goodsProduced, staminaAfterRefill },
   }
 }

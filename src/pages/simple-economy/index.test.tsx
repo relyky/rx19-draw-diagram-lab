@@ -503,7 +503,7 @@ describe('SimpleEconomyPage 節點每週數值', () => {
 
   it('初始狀態(第 1 週前)全部顯示 0', () => {
     render(<SimpleEconomyPage />)
-    expect(lines('家戶')).toEqual(['消耗 0'])
+    expect(lines('家戶')).toEqual(['消耗 0｜補後 0'])
     expect(lines('企業')).toEqual(['生產 0'])
     expect(lines('商品市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
     expect(lines('勞動力市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
@@ -525,9 +525,9 @@ describe('SimpleEconomyPage 節點每週數值', () => {
     useFakeClock()
     render(<SimpleEconomyPage />)
     advance(6100)
-    // 第 3 週:補 20 體力 × 3 × 100 人;1088 勞動力 × 8 × 70 ÷ 170 = 3584
+    // 第 3 週:體力 4 補 20 體力到 24,用 20 × 3 × 100 人商品;1088 勞動力 × 8 × 70 ÷ 170 = 3584
     // 企業第 2 週沒有勞動力、產出 0,第 3 週沒有商品可賣,商品市場只有家戶的消費
-    expect(lines('家戶')).toEqual(['消耗 6000'])
+    expect(lines('家戶')).toEqual(['消耗 6000｜補後 24'])
     expect(lines('企業')).toEqual(['生產 3584'])
     expect(lines('商品市場')).toEqual(['買 0｜付 0', '賣 712｜收 8417'])
     expect(lines('勞動力市場')).toEqual(['買 1200｜付 26474', '賣 731｜收 12500'])
@@ -544,7 +544,7 @@ describe('SimpleEconomyPage 節點每週數值', () => {
     advance(2100)
     expect(screen.getByRole('alert')).toBeInTheDocument()
     advance(4000)
-    expect(lines('家戶')).toEqual(['消耗 0'])
+    expect(lines('家戶')).toEqual(['消耗 0｜補後 0'])
     expect(lines('企業')).toEqual(['生產 0'])
     expect(lines('商品市場')).toEqual(['買 10000｜付 50000', '賣 0｜收 0'])
     expect(lines('勞動力市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
@@ -583,14 +583,14 @@ describe('SimpleEconomyPage 節點每週數值', () => {
   it('每個數字與上一週比較:上升綠、下降紅、不變原色;第 1 週前不著色', () => {
     useFakeClock()
     render(<SimpleEconomyPage />)
-    expect(trends('家戶')).toEqual(['='])
+    expect(trends('家戶')).toEqual(['=', '='])
     expect(trends('商品市場')).toEqual(['=', '=', '=', '='])
     advance(2100)
     // 第 1 週:商品市場 買 0→10000、付 0→50000;賣、收仍為 0
     expect(trends('商品市場')).toEqual(['+', '+', '=', '='])
     advance(4000)
-    // 第 2 週 → 第 3 週:消耗 0→6000、生產 0→3584
-    expect(trends('家戶')).toEqual(['+'])
+    // 第 2 週 → 第 3 週:消耗 0→6000、補後升到 24、生產 0→3584
+    expect(trends('家戶')).toEqual(['+', '+'])
     expect(trends('企業')).toEqual(['+'])
     // 商品市場 買 0→0、付 0→0、賣 10434→712、收 54545→8417
     expect(trends('商品市場')).toEqual(['=', '=', '-', '-'])

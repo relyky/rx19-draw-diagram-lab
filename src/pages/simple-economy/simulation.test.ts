@@ -434,7 +434,25 @@ describe('永續規則', () => {
 
 describe('stepCycle 商品消耗數與商品生產數', () => {
   it('初始狀態皆為 0', () => {
-    expect(initialState(P).weekly).toEqual({ goodsConsumed: 0, goodsProduced: 0 })
+    expect(initialState(P).weekly).toEqual({ goodsConsumed: 0, goodsProduced: 0, staminaAfterRefill: 0 })
+  })
+
+  it('補充後體力:補充之後、送出出售之前的每人體力', () => {
+    // 體力 24−1=23,補 1 → 24,之後才送出
+    const s = stepCycle(stateWith({ hh: { stamina: 24, goods: 1005 } }), P)
+    expect(s.weekly.staminaAfterRefill).toBe(24)
+    expect(s.hh.stamina).toBeLessThan(24)
+  })
+
+  it('補充後體力:沒有商品時為自然消耗後的體力', () => {
+    const s = stepCycle(stateWith({ hh: { stamina: 10, goods: 0 } }), P)
+    expect(s.weekly.staminaAfterRefill).toBe(9)
+  })
+
+  it('補充後體力:死亡那週為 0', () => {
+    const s = stepCycle(stateWith({ hh: { stamina: 1, goods: 0 } }), P)
+    expect(s.dead).toBe(true)
+    expect(s.weekly.staminaAfterRefill).toBe(0)
   })
 
   it('商品消耗數:沒開腐壞時只算補體力吃掉的商品', () => {
