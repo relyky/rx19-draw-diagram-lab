@@ -205,7 +205,6 @@ describe('initialState', () => {
       laborMarketLabor: 1000,
       laborMarketMoney: 100000,
       landCapacity: 70,
-      famineDieOffPercent: 0,
       fixedWorkStamina: 0,
       spoilagePercent: 0,
     })
@@ -458,21 +457,6 @@ describe('永續規則', () => {
     expect(s.firm.goods).toBe(52)
   })
 
-  it('饑荒逐步死亡:體力歸零時人口減少 ceil(人口×%)、體力回到 1,不死亡', () => {
-    const Q: SimParams = { ...P, initialPopulation: 100, famineDieOffPercent: 10 }
-    const s0 = initialState(Q)
-    const s = stepCycle({ ...s0, hh: { ...s0.hh, stamina: 1 } }, Q)
-    expect(s.dead).toBe(false)
-    expect(s.hh.population).toBe(90)
-    expect(s.hh.stamina).toBe(1)
-  })
-
-  it('饑荒逐步死亡:剩 1 人時仍會死亡', () => {
-    const Q: SimParams = { ...P, initialPopulation: 1, famineDieOffPercent: 10 }
-    const s0 = initialState(Q)
-    expect(stepCycle({ ...s0, hh: { ...s0.hh, stamina: 1 } }, Q).dead).toBe(true)
-  })
-
   it('固定工時:每週出售固定體力,低於門檻也照常出售,至少留 1', () => {
     const Q: SimParams = { ...P, fixedWorkStamina: 8 }
     const s0 = initialState(Q)
@@ -488,16 +472,19 @@ describe('永續規則', () => {
     expect(stepCycle(s0, Q).hh.goods).toBe(900)
   })
 
-  it('全部關閉時四個欄位皆為 0', () => {
+  it('全部關閉時三個欄位皆為 0', () => {
     expect(SUSTAIN_OFF).toEqual({
       landCapacity: 0,
-      famineDieOffPercent: 0,
       fixedWorkStamina: 0,
       spoilagePercent: 0,
     })
   })
 
-  it('建議值:預設參數下人口 100 年後仍在,且最後 50 年都在 170 到 220 人之間', () => {
+  it('建議值:土地承載 150、固定工時 8、存貨腐壞 10', () => {
+    expect(SUSTAIN_RECOMMENDED).toEqual({ landCapacity: 150, fixedWorkStamina: 8, spoilagePercent: 10 })
+  })
+
+  it('建議值:預設參數下人口 100 年後仍在,且最後 50 年都在 185 到 225 人之間(實測 195～214)', () => {
     const Q: SimParams = { ...DEFAULT_PARAMS, ...SUSTAIN_RECOMMENDED }
     let s = initialState(Q)
     const pops: number[] = []
@@ -507,8 +494,8 @@ describe('永續規則', () => {
     }
     expect(s.dead).toBe(false)
     const tail = pops.slice(50)
-    expect(Math.min(...tail)).toBeGreaterThanOrEqual(170)
-    expect(Math.max(...tail)).toBeLessThanOrEqual(220)
+    expect(Math.min(...tail)).toBeGreaterThanOrEqual(185)
+    expect(Math.max(...tail)).toBeLessThanOrEqual(225)
   })
 })
 

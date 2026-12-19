@@ -23,8 +23,6 @@ export interface SimParams {
   // ── 永續規則:0 = 關閉 ──
   /** 土地承載 K:企業產出 × K ÷ (K + 人口);0 = 關閉 */
   landCapacity: number
-  /** 饑荒每週減少人口 %:體力歸零時人口減少此比例、體力回到 1;0 = 關閉(全家死亡) */
-  famineDieOffPercent: number
   /** 固定工時:每週固定出售的體力(至少留 1);0 = 關閉(依賣體力門檻賣一半) */
   fixedWorkStamina: number
   /** 存貨腐壞 %:家戶商品每週損耗此比例;0 = 關閉 */
@@ -34,15 +32,13 @@ export interface SimParams {
 /** 永續規則全部關閉。 */
 export const SUSTAIN_OFF = {
   landCapacity: 0,
-  famineDieOffPercent: 0,
   fixedWorkStamina: 0,
   spoilagePercent: 0,
 } as const satisfies Partial<SimParams>
 
-/** 實測可長期穩定人口的一組永續規則(預設其他參數下,第 50 年後人口約在 180–210 人間擺盪)。 */
+/** 實測可長期穩定人口的一組永續規則(預設其他參數下,第 50 年後人口約在 195–214 人間擺盪)。 */
 export const SUSTAIN_RECOMMENDED = {
   landCapacity: 150,
-  famineDieOffPercent: 10,
   fixedWorkStamina: 8,
   spoilagePercent: 10,
 } as const satisfies Partial<SimParams>
@@ -349,12 +345,6 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
 
   // 家戶
   hh.stamina -= 1
-  // 永續規則:饑荒逐步減少人口,而非全家死亡
-  if (params.famineDieOffPercent > 0 && hh.stamina <= 0 && hh.population > 1) {
-    const famineDeaths = Math.min(hh.population - 1, Math.max(1, Math.ceil((hh.population * params.famineDieOffPercent) / 100)))
-    hh.population -= famineDeaths
-    hh.stamina = 1
-  }
   const dead = hh.stamina <= 0
   let spent = 0
   let staminaSent = 0

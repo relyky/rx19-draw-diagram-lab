@@ -192,9 +192,10 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(bar).toHaveAttribute('data-ratio', '1.000')
   })
 
-  it('頂部顯示今年糧食充足率;年度表格有年末人口與糧食充足率欄', () => {
+  it('頂部顯示今年與本期糧食充足率;年度表格有年末人口與糧食充足率欄', () => {
     render(<SimpleEconomyPage />)
     expect(value(status(), '今年糧食充足率')).toHaveTextContent('100.0%')
+    expect(value(status(), '本期糧食充足率')).toHaveTextContent('100.0%')
     const table = screen.getByRole('table', { name: 'GDP 與 GTV' })
     expect(within(table).getByRole('columnheader', { name: '年末人口' })).toBeInTheDocument()
     expect(within(table).getByRole('columnheader', { name: '糧食充足率' })).toBeInTheDocument()
@@ -241,12 +242,12 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(value(nodeState('家戶'), '人口')).toHaveTextContent(/^7$/)
   })
 
-  it('永續規則一組四個欄位,預設開啟土地承載 K 70,其餘為 0', () => {
+  it('永續規則一組三個欄位,預設開啟土地承載 K 70,其餘為 0', () => {
     render(<SimpleEconomyPage />)
     const sustain = screen.getByRole('group', { name: '永續規則' })
     const fields = within(sustain).getAllByRole('spinbutton')
-    expect(fields).toHaveLength(4)
-    expect(fields.map((f) => (f as HTMLInputElement).valueAsNumber)).toEqual([70, 0, 0, 0])
+    expect(fields).toHaveLength(3)
+    expect(fields.map((f) => (f as HTMLInputElement).valueAsNumber)).toEqual([70, 0, 0])
     expect(within(sustain).getByLabelText('土地承載 K')).toBeInTheDocument()
   })
 
