@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { useMachine } from '@xstate/react'
 import { SPEEDS, pageMachine } from './pageMachine'
 import type { PageEvent } from './pageMachine'
 import { countDeal, countOnReturn, countStamina } from './counting'
 import type { Counted } from './counting'
+import { flowWidths } from './flowWidth'
 import { MoneyDistributionCard } from './MoneyDistributionCard'
 import { PriceTrendCard } from './PriceTrendCard'
 import {
@@ -491,6 +492,8 @@ function SimpleEconomyPage() {
   const tokens = dead ? [] : tokensAt(elapsed, pending.trades)
   const tl: Timeline = { sim, prev, pending, elapsed, dead }
   const stamina = staminaShown(tl)
+  // 流線粗細依已結算那週的成交:返抵達入帳時更新,死亡後停住
+  const widths = useMemo(() => flowWidths(sim.deals), [sim])
 
   const pick = (id: ItemId) => ({
     onClick: (e: MouseEvent) => {
@@ -602,6 +605,7 @@ function SimpleEconomyPage() {
                     aria-pressed={selected === f.id}
                     className={`se-flow se-${f.kind}${selected === f.id ? ' is-selected' : ''}${dimmed(f.id) ? ' is-dimmed' : ''}`}
                     data-flow={f.id}
+                    style={{ '--se-flow-w': widths[f.id] } as CSSProperties}
                     {...pick(f.id)}
                   >
                     <path d={d} className="se-hit" />

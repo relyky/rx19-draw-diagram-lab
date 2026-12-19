@@ -685,3 +685,63 @@ describe('SimpleEconomyPage 節點每週數值', () => {
     expect(within(drawer()).getByText('你上班的地方')).toBeInTheDocument()
   })
 })
+
+describe('SimpleEconomyPage 流線粗細', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const flow = (id: string) => diagram().querySelector<SVGGElement>(`g.se-flow[data-flow="${id}"]`)!
+  const width = (id: string) => Number(flow(id).style.getPropertyValue('--se-flow-w'))
+
+  it('第 1 週前全部最細;返進行中維持上一週,入帳時依當週成交更新', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    for (const f of FLOWS) expect(width(f.id)).toBe(1.2)
+    advance(1500)
+    for (const f of FLOWS) expect(width(f.id)).toBe(1.2)
+    advance(600)
+    // 第 1 週:銷售 10000 商品得 50000;勞動力出售 1200 得 54545;沒有消費與雇用
+    expect(width('r2')).toBe(5)
+    expect(width('r1')).toBe(1.2)
+    expect(width('r3')).toBe(5)
+    expect(width('r4')).toBe(1.2)
+    expect(width('m4')).toBe(5)
+    expect(width('m2')).toBeCloseTo(1.2 + 3.8 * (50000 / 54545), 3)
+    expect(width('m1')).toBe(1.2)
+    expect(width('m3')).toBe(1.2)
+    advance(2000)
+    // 第 2 週:企業沒有商品可賣、家戶消費 10434 商品,銷售由最粗變最細、消費由最細變最粗
+    expect(width('r2')).toBe(1.2)
+    expect(width('r1')).toBe(5)
+  })
+
+  it('無成交的最細流線仍可點選與鍵盤選取', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    await user.click(within(diagram()).getByRole('button', { name: /^消費支出：貨幣流/ }))
+    expect(within(drawer()).getByRole('heading', { name: '消費支出' })).toBeInTheDocument()
+    flow('r1').focus()
+    await user.keyboard('{Enter}')
+    expect(within(drawer()).getByRole('heading', { name: '買回家的商品' })).toBeInTheDocument()
+  })
+
+  it('家戶死亡後停在死亡那週的粗細', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    const maxStamina = screen.getByLabelText('最大體力')
+    await user.clear(maxStamina)
+    await user.type(maxStamina, '1')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    advance(2100)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    const atDeath = FLOWS.map((f) => width(f.id))
+    // 死亡那週只有銷售成交
+    expect(width('r2')).toBe(5)
+    expect(width('m2')).toBe(5)
+    expect(width('r3')).toBe(1.2)
+    advance(4000)
+    expect(FLOWS.map((f) => width(f.id))).toEqual(atDeath)
+  })
+})

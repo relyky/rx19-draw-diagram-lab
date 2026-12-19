@@ -229,16 +229,16 @@
 }
 .se-flow .se-line {
   fill: none;
-  stroke-width: 2.6;
+  /* 粗細依當週同類成交流量,由頁面以 --se-flow-w 指定;選取與聚焦時再加粗 */
+  stroke-width: var(--se-flow-w, 2.6);
 }
-.se-flow.se-money .se-line {
-  stroke-width: 2.4;
+.se-flow .se-stroke-money {
+  /* 虛線間距隨線寬放大,粗線仍看得出是虛線 */
+  stroke-dasharray: max(6, calc(var(--se-flow-w, 2.6) * 2.4)) max(4, calc(var(--se-flow-w, 2.6) * 1.6));
 }
-.se-flow.is-selected .se-line {
-  stroke-width: 4.2;
-}
-.se-flow.se-money.is-selected .se-line {
-  stroke-width: 4;
+.se-flow.is-selected .se-line,
+.se-flow:focus-visible .se-line {
+  stroke-width: calc(var(--se-flow-w, 2.6) + 1.2);
 }
 .se-flow.is-dimmed {
   opacity: 0.3;
@@ -251,9 +251,6 @@
 }
 .se-flow.se-money .se-arrow {
   fill: var(--se-money);
-}
-.se-flow:focus-visible .se-line {
-  stroke-width: 4.2;
 }
 
 .se-token {
