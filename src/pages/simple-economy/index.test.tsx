@@ -494,6 +494,79 @@ describe('SimpleEconomyPage 價格走勢', () => {
   })
 })
 
+describe('SimpleEconomyPage 糧食與人口走勢', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  const card = () => screen.getByRole('region', { name: '糧食與人口走勢' })
+  const chart = () => within(card()).getByRole('img')
+  const tip = () => within(card()).getByRole('tooltip')
+  /** jsdom 沒有版面:讓圖的螢幕寬度等於 viewBox 寬度,clientX 即 viewBox x。 */
+  function layoutChart() {
+    vi.spyOn(chart(), 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 720, height: 240 }))
+  }
+
+  it('卡片位於價格走勢之前;三條線與 60%/70% 參考線', () => {
+    render(<SimpleEconomyPage />)
+    const price = screen.getByRole('region', { name: '價格走勢' })
+    expect(card().compareDocumentPosition(price) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(chart().querySelectorAll('path.se-food-line')).toHaveLength(3)
+    expect(Array.from(chart().querySelectorAll('.se-food-ref text')).map((t) => t.textContent)).toEqual(['60%', '70%'])
+  })
+
+  it('圖例與 aria-label 列出目前值', () => {
+    render(<SimpleEconomyPage />)
+    const summary = '本期累計充足率 100.0%、今年累計充足率 100.0%、人口 100'
+    expect(chart()).toHaveAccessibleName(`糧食與人口走勢:${summary}`)
+    const legend = within(card()).getByRole('list', { name: '圖例' })
+    expect(within(legend).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      '本期累計充足率 100.0%',
+      '今年累計充足率 100.0%',
+      '人口 100',
+    ])
+  })
+
+  it('hover 顯示參考線與該週 Σ實得/Σ需求、充足率、人口;每週記一點;移出後消失', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 52, clientY: 100 })
+    expect(tip()).toHaveTextContent('開局')
+    advance(2100)
+    fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
+    // 第 1 週:體力 24−1=23,需求 1,家戶沒有商品,實得 0
+    expect(tip()).toHaveTextContent('第 1 年第 1 週')
+    expect(tip()).toHaveTextContent('本期 Σ0/1 = 0.0%')
+    expect(tip()).toHaveTextContent('今年 Σ0/1 = 0.0%')
+    expect(tip()).toHaveTextContent('人口 100')
+    expect(chart().querySelector('.se-food-cursor')).not.toBeNull()
+
+    fireEvent.mouseLeave(chart())
+    expect(within(card()).queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+
+  it('家戶死亡時死亡那週畫紅線,死亡後仍可 hover', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    expect(chart().querySelector('.se-food-death')).toBeNull()
+    const maxStamina = screen.getByLabelText('最大體力')
+    await user.clear(maxStamina)
+    await user.type(maxStamina, '1')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    advance(2100)
+    expect(screen.getByRole('alert')).toHaveTextContent('家戶於第 1 年第 1 週死亡')
+    expect(chart().querySelectorAll('.se-food-death')).toHaveLength(1)
+
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
+    expect(tip()).toHaveTextContent('第 1 年第 1 週')
+    expect(tip()).toHaveTextContent('本期 Σ0/0 = 100.0%')
+  })
+})
+
 describe('SimpleEconomyPage 節點每週數值', () => {
   afterEach(() => {
     vi.useRealTimers()

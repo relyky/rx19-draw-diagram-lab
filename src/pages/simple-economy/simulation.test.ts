@@ -503,7 +503,27 @@ describe('永續規則', () => {
 
 describe('stepCycle 商品消耗數與商品生產數', () => {
   it('初始狀態皆為 0', () => {
-    expect(initialState(P).weekly).toEqual({ goodsConsumed: 0, goodsProduced: 0, staminaAfterRefill: 0 })
+    expect(initialState(P).weekly).toEqual({
+      goodsConsumed: 0,
+      goodsProduced: 0,
+      staminaAfterRefill: 0,
+      refillGot: 0,
+      refillNeed: 0,
+    })
+  })
+
+  it('補充實得與補充需求:本週補到的體力與補滿所需的體力', () => {
+    // 體力 10−1=9,需求 24−9=15;商品 12 只夠補 2(每體力 5 商品)
+    const s = stepCycle(stateWith({ hh: { stamina: 10, goods: 12 } }), P)
+    expect(s.weekly.refillGot).toBe(2)
+    expect(s.weekly.refillNeed).toBe(15)
+  })
+
+  it('補充實得與補充需求:死亡那週皆為 0', () => {
+    const s = stepCycle(stateWith({ hh: { stamina: 1, goods: 100 } }), P)
+    expect(s.dead).toBe(true)
+    expect(s.weekly.refillGot).toBe(0)
+    expect(s.weekly.refillNeed).toBe(0)
   })
 
   it('補充後體力:補充之後、送出出售之前的每人體力', () => {

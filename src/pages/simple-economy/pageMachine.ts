@@ -9,6 +9,8 @@ import { moneyPoint, recordMoney } from './moneyDistribution'
 import type { MoneyPoint } from './moneyDistribution'
 import { pricePoint, recordPrices } from './priceTrend'
 import type { PricePoint } from './priceTrend'
+import { recordFood } from './foodTrend'
+import type { FoodPoint } from './foodTrend'
 import type { SimParams, SimState } from './simulation'
 
 /** 1× 速度下一個交易週期(往 + 返)的毫秒數。 */
@@ -31,6 +33,8 @@ export interface PageContext {
   moneyHistory: MoneyPoint[]
   /** 價格走勢:每週結算後記一點,保留最近 5 年。 */
   priceHistory: PricePoint[]
+  /** 糧食與人口走勢:每週結算後記一點,保留最近 5 年。 */
+  foodHistory: FoodPoint[]
 }
 
 export type PageEvent =
@@ -42,7 +46,15 @@ export type PageEvent =
 
 function fresh(params: SimParams): Omit<PageContext, 'speed'> {
   const sim = initialState(params)
-  return { params, sim, prev: sim, elapsed: 0, moneyHistory: [moneyPoint(sim)], priceHistory: [pricePoint(sim)] }
+  return {
+    params,
+    sim,
+    prev: sim,
+    elapsed: 0,
+    moneyHistory: [moneyPoint(sim)],
+    priceHistory: [pricePoint(sim)],
+    foodHistory: recordFood([], sim),
+  }
 }
 
 export const pageMachine = setup({
@@ -53,17 +65,18 @@ export const pageMachine = setup({
   actions: {
     advance: assign(({ context, event }) => {
       if (event.type !== 'TICK') return {}
-      let { sim, prev, elapsed, moneyHistory, priceHistory } = context
+      let { sim, prev, elapsed, moneyHistory, priceHistory, foodHistory } = context
       elapsed += event.dt * context.speed
       while (elapsed >= CYCLE_MS && !sim.dead) {
         prev = sim
         sim = stepCycle(sim, context.params)
         moneyHistory = recordMoney(moneyHistory, sim)
         priceHistory = recordPrices(priceHistory, sim)
+        foodHistory = recordFood(foodHistory, sim)
         elapsed -= CYCLE_MS
       }
       if (sim.dead) elapsed = 0
-      return { sim, prev, elapsed, moneyHistory, priceHistory }
+      return { sim, prev, elapsed, moneyHistory, priceHistory, foodHistory }
     }),
     stepOnce: assign(({ context }) => {
       const sim = stepCycle(context.sim, context.params)
@@ -73,6 +86,7 @@ export const pageMachine = setup({
         elapsed: 0,
         moneyHistory: recordMoney(context.moneyHistory, sim),
         priceHistory: recordPrices(context.priceHistory, sim),
+        foodHistory: recordFood(context.foodHistory, sim),
       }
     }),
     restart: assign(({ event }) => (event.type === 'RESTART' ? fresh(event.params) : {})),

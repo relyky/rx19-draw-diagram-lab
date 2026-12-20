@@ -118,9 +118,13 @@ export interface WeeklyValues {
   goodsProduced: number
   /** 家戶補充體力後、送出出售前的每人體力;死亡那週為 0。 */
   staminaAfterRefill: number
+  /** 補充實得:本週補到的每人體力;死亡那週為 0。 */
+  refillGot: number
+  /** 補充需求:本週補滿到最大體力所需的每人體力;死亡那週為 0。 */
+  refillNeed: number
 }
 
-const NO_WEEKLY: WeeklyValues = { goodsConsumed: 0, goodsProduced: 0, staminaAfterRefill: 0 }
+const NO_WEEKLY: WeeklyValues = { goodsConsumed: 0, goodsProduced: 0, staminaAfterRefill: 0, refillGot: 0, refillNeed: 0 }
 const EMPTY_YTD: YearToDate = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 }
 const EMPTY_TALLY: RefillTally = { refillGot: 0, refillNeed: 0 }
 const NO_STAMINA_STEPS: StaminaSteps = { decay: 0, refill: 0, sent: 0 }
@@ -486,6 +490,6 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
       goodsMarket: recordDeals(sale, purchase),
       laborMarket: recordDeals(laborSale, hire),
     },
-    weekly: { goodsConsumed, goodsProduced, staminaAfterRefill },
+    weekly: { goodsConsumed, goodsProduced, staminaAfterRefill, refillGot: refill, refillNeed },
   }
 }

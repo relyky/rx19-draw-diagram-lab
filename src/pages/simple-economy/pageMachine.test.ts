@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createActor } from 'xstate'
 import { CYCLE_MS, pageMachine } from './pageMachine'
+import { foodChart } from './foodTrend'
 import { DEFAULT_PARAMS } from './simulation'
 
 function start() {
@@ -134,5 +135,37 @@ describe('pageMachine 貨幣分布歷史', () => {
     expect(cycles(a)).toEqual([0, 1])
     a.send({ type: 'TICK', dt: CYCLE_MS * 3 })
     expect(cycles(a)).toEqual([0, 1])
+  })
+})
+
+describe('pageMachine 糧食與人口走勢歷史', () => {
+  const history = (a: ReturnType<typeof start>) => a.getSnapshot().context.foodHistory
+
+  it('開局一點;2× 下每週都記到', () => {
+    const a = start()
+    expect(history(a).map((p) => p.cycle)).toEqual([0])
+    a.send({ type: 'SET_SPEED', speed: 2 })
+    a.send({ type: 'TICK', dt: CYCLE_MS * 1.5 })
+    expect(history(a).map((p) => p.cycle)).toEqual([0, 1, 2, 3])
+  })
+
+  it('步進記一週;重新開始清空歷史', () => {
+    const a = start()
+    a.send({ type: 'TOGGLE' })
+    a.send({ type: 'STEP' })
+    expect(history(a).map((p) => p.cycle)).toEqual([0, 1])
+    a.send({ type: 'RESTART', params: DEFAULT_PARAMS })
+    expect(history(a).map((p) => p.cycle)).toEqual([0])
+  })
+
+  it('預設參數跑到死亡:停在死亡那週並有死亡標記', () => {
+    const a = start()
+    a.send({ type: 'TICK', dt: CYCLE_MS * 600 })
+    expect(a.getSnapshot().value).toBe('dead')
+    const h = history(a)
+    expect(h[h.length - 1]).toMatchObject({ cycle: 534, dead: true })
+    expect(foodChart(h).death).toBe(foodChart(h).x(534))
+    a.send({ type: 'TICK', dt: CYCLE_MS * 3 })
+    expect(history(a)).toBe(h)
   })
 })

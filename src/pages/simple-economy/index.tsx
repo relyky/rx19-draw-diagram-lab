@@ -8,6 +8,7 @@ import type { Counted } from './counting'
 import { SELECTED_BOOST, flowStroke, flowWidths } from './flowWidth'
 import { MoneyDistributionCard } from './MoneyDistributionCard'
 import { PriceTrendCard } from './PriceTrendCard'
+import { FoodTrendCard } from './FoodTrendCard'
 import {
   DEFAULT_PARAMS,
   currentCycleIndex,
@@ -457,7 +458,7 @@ function SimpleEconomyPage() {
   const [snapshot, send] = useMachine(pageMachine)
   useClock(send)
 
-  const { sim, prev, params, elapsed, speed, moneyHistory, priceHistory } = snapshot.context
+  const { sim, prev, params, elapsed, speed, moneyHistory, priceHistory, foodHistory } = snapshot.context
   const playing = snapshot.matches('running')
   const dead = snapshot.matches('dead')
   // 動畫只畫本週期將發起的交易;帳目仍由狀態機在週期結束時結算
@@ -639,6 +640,8 @@ function SimpleEconomyPage() {
 
             <NodeStates tl={tl} />
           </div>
+
+          <FoodTrendCard history={foodHistory} />
 
           <PriceTrendCard history={priceHistory} />
 
