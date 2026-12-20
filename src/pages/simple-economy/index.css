@@ -679,14 +679,17 @@
   border-top-style: dashed;
 }
 
-/* ── 糧食與人口走勢:本期虛線、今年點線(左軸),人口階梯線(右軸) ── */
+/* ── 糧食與人口走勢:本期橘色虛線、今年藍色點線(左軸),人口綠色階梯線(右軸) ── */
 .se-page {
-  --se-food-sufficiency: #c07a2c;
+  --se-food-period: #c07a2c;
+  --se-food-year: #3f6fb5;
   --se-food-population: #3d8b72;
 }
-.se-food-period,
+.se-food-period {
+  --se-food: var(--se-food-period);
+}
 .se-food-year {
-  --se-food: var(--se-food-sufficiency);
+  --se-food: var(--se-food-year);
 }
 .se-food-population {
   --se-food: var(--se-food-population);
