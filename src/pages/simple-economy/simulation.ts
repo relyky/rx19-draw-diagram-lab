@@ -319,20 +319,23 @@ interface Fill {
 
 /**
  * 恆定乘積市場(貨幣 × 貨物 ≈ 定值),兩個市場唯一的成交方式(docs/adr/0001):
- * 賣出 q 單位收到 floor(貨幣 × q ÷ (貨物 + q)),全數成交;
- * 送出 m 貨幣買到 floor(貨物 × m ÷ (貨幣 + m)),買不到任何一單位時全數找零。
+ * 賣出 q 單位全數成交,收到 銀行家捨入(貨幣 × q ÷ (貨物 + q));
+ * 送出 m 貨幣買到 floor(貨物 × m ÷ (貨幣 + m)),只付這些數量剛好需要的
+ * 銀行家捨入(貨幣 × 成交量 ÷ (貨物 − 成交量))(至少 1),其餘找零;買不到任何一單位時全數找零。
+ * 成交量無條件捨去以免錢不夠;金額用銀行家捨入,長期不偏向買方或賣方,牌價不會因取整而漂移。
  * 價格永遠大於 0,市場不會被買空。
  */
 function sell(m: Market, q: number): Fill {
   if (q <= 0) return { market: m, qty: 0, amount: 0 }
-  const amount = Math.floor((m.money * q) / (m.stock + q))
+  const amount = bankersRound((m.money * q) / (m.stock + q))
   return { market: { stock: m.stock + q, money: m.money - amount }, qty: q, amount }
 }
 
 function buy(m: Market, money: number): Fill {
   if (money <= 0) return { market: m, qty: 0, amount: 0 }
   const qty = Math.floor((m.stock * money) / (m.money + money))
-  const amount = qty > 0 ? money : 0
+  // 精確金額 ≤ money,捨入後也不會超過;至少收 1,免得極低價時白拿
+  const amount = qty > 0 ? Math.max(1, bankersRound((m.money * qty) / (m.stock - qty))) : 0
   return { market: { stock: m.stock - qty, money: m.money + amount }, qty, amount }
 }
 
