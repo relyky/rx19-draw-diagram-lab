@@ -192,6 +192,18 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(bar).toHaveAttribute('data-ratio', '1.000')
   })
 
+  it('結算週的頂部本期糧食充足率與走勢圖最新一點一致,不歸零', async () => {
+    const user = userEvent.setup()
+    render(<SimpleEconomyPage />)
+    await user.click(screen.getByRole('button', { name: '暫停' }))
+    for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: '步進' }))
+    // 第 1～3 週家戶缺糧,第 4 週結算時本期累計不到 100%;頂部不因結算歸零,與走勢圖的最新一點一致
+    const shown = value(status(), '本期糧食充足率').textContent
+    expect(shown).not.toBe('100.0%')
+    const chart = screen.getByLabelText(/^糧食與人口走勢:/)
+    expect(chart.getAttribute('aria-label')).toContain(`本期累計充足率 ${shown}`)
+  })
+
   it('頂部顯示今年與本期糧食充足率;年度表格有年末人口與糧食充足率欄', () => {
     render(<SimpleEconomyPage />)
     expect(value(status(), '今年糧食充足率')).toHaveTextContent('100.0%')

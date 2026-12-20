@@ -13,6 +13,7 @@ import {
   DEFAULT_PARAMS,
   currentCycleIndex,
   foodSufficiency,
+  latestYearSufficiency,
   formatTime,
   goodsStock,
   moneySupply,
@@ -163,7 +164,7 @@ function StatusBar({ tl }: { tl: Timeline }) {
         />
         <div>
           <dt>今年糧食充足率</dt>
-          <dd>{formatPercent(foodSufficiency(sim.stats.current))}</dd>
+          <dd>{formatPercent(latestYearSufficiency(sim))}</dd>
         </div>
         <div>
           <dt>本期糧食充足率</dt>

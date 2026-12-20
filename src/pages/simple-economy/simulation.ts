@@ -95,7 +95,7 @@ export interface Stats {
   years: YearStat[]
   /** 今年累計中;當年糧食充足率決定年底的人口增加。 */
   current: YearToDate
-  /** 本期(4 週)累計中;本期糧食充足率決定期末的人口減少。 */
+  /** 本期(4 週)累計到最近一週;本期糧食充足率決定期末的人口減少。結算週保留剛結算的值,下一期第 1 週才重新起算。 */
   period: RefillTally
 }
 
@@ -140,6 +140,13 @@ const NO_STAMINA_STEPS: StaminaSteps = { decay: 0, refill: 0, sent: 0 }
 /** 糧食充足率 = Σ補充實得 ÷ Σ補充需求;需求為 0 時視為 100%。 */
 export function foodSufficiency(tally: RefillTally): number {
   return tally.refillNeed === 0 ? 1 : tally.refillGot / tally.refillNeed
+}
+
+/** 頂部顯示的今年糧食充足率:今年累計到最近一週;第 52 週結算後今年累計已歸零,改取剛歸檔那一年。 */
+export function latestYearSufficiency(s: SimState): number {
+  const archived = s.stats.years[s.stats.years.length - 1]
+  if (s.cycle > 0 && s.cycle % CYCLES_PER_YEAR === 0 && archived) return archived.sufficiency
+  return foodSufficiency(s.stats.current)
 }
 
 type CurvePoints = readonly (readonly [number, number])[]
@@ -457,8 +464,9 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     refillGot: ytd.refillGot + refill,
     refillNeed: ytd.refillNeed + refillNeed,
   }
-  const tally = state.stats.period
-  let period: RefillTally = { refillGot: tally.refillGot + refill, refillNeed: tally.refillNeed + refillNeed }
+  // 新一期的第 1 週重新起算;上一期的累計保留到這時才丟棄
+  const tally = state.cycle % CYCLES_PER_PERIOD === 0 ? EMPTY_TALLY : state.stats.period
+  const period: RefillTally = { refillGot: tally.refillGot + refill, refillNeed: tally.refillNeed + refillNeed }
   let years = state.stats.years
   let ytdAfter = current
   let pendingDecline = state.pendingDecline
@@ -472,7 +480,6 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
       pendingDecline = settled.pending
       starved = hh.population === 0
     }
-    period = EMPTY_TALLY
   }
   if (cycle % CYCLES_PER_YEAR === 0) {
     // 年度結算:先做完當期減少,再結算增加,最後寫入年度表格

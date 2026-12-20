@@ -9,6 +9,7 @@ import {
   formatTime,
   initialState,
   goodsStock,
+  latestYearSufficiency,
   moneySupply,
   periodDecline,
   periodDeclinePercent,
@@ -290,7 +291,8 @@ describe('統計', () => {
     // 本期 0/1 = 0% → 待減 0.1,不到 1 人
     expect(s.stats.years).toEqual([{ year: 1, gdp: 7, gtv: 9 + 900 + 1080, population: 1, sufficiency: 1 }])
     expect(s.stats.current).toEqual({ gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 })
-    expect(s.stats.period).toEqual(NO_TALLY)
+    // 本期保留剛結算的累計,下一期第 1 週才重新起算
+    expect(s.stats.period).toEqual({ refillGot: 0, refillNeed: 1 })
   })
 
   it('只保留最近 5 年', () => {
@@ -393,6 +395,24 @@ describe('糧食充足率與人口增減', () => {
     expect(s.dead).toBe(false)
   })
 
+  it('結算週的下一週,本期從這一週重新累計', () => {
+    const Q: SimParams = { ...P, initialPopulation: 100 }
+    const current = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 11 }
+    const period = { refillGot: 0, refillNeed: 11 }
+    const s = stepCycle({ ...initialState(Q), cycle: 4, stats: { years: [], current, period } }, Q)
+    // 第 5 週是新一期的第 1 週:只算本週需求 1
+    expect(s.stats.period).toEqual({ refillGot: 0, refillNeed: 1 })
+  })
+
+  it.each([
+    ['年中:今年累計中', 30, { refillGot: 1, refillNeed: 4 }, 0.25],
+    ['第 52 週結算後:剛歸檔那一年', 52, { refillGot: 0, refillNeed: 0 }, 0.8],
+  ])('目前今年糧食充足率,%s', (_, cycle, tally, expected) => {
+    const years = [{ year: 1, gdp: 0, gtv: 0, population: 1, sufficiency: 0.8 }]
+    const s = { ...initialState(P), cycle, stats: { years, current: { gdp: 0, gtv: 0, ...tally }, period: NO_TALLY } }
+    expect(latestYearSufficiency(s)).toBe(expected)
+  })
+
   it('其他週不結算人口', () => {
     const Q: SimParams = { ...P, initialPopulation: 100 }
     const current = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 99 }
@@ -403,7 +423,7 @@ describe('糧食充足率與人口增減', () => {
     expect(s.stats.period).toEqual({ refillGot: 0, refillNeed: 100 })
   })
 
-  it('每 4 週依本期充足率結算減少,本期歸零,當年照常累計', () => {
+  it('每 4 週依本期充足率結算減少,本期保留剛結算的累計,當年照常累計', () => {
     const Q: SimParams = { ...P, initialPopulation: 100 }
     const current = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 10 }
     const period = { refillGot: 0, refillNeed: 10 }
@@ -411,7 +431,7 @@ describe('糧食充足率與人口增減', () => {
     // 本週需求 1 → 本期 0/11 = 0% → 100 × 75% = 75 人
     expect(s.hh.population).toBe(25)
     expect(s.pendingDecline).toBeCloseTo(0, 10)
-    expect(s.stats.period).toEqual(NO_TALLY)
+    expect(s.stats.period).toEqual({ refillGot: 0, refillNeed: 11 })
     expect(s.stats.current).toMatchObject({ refillGot: 0, refillNeed: 11 })
     expect(s.dead).toBe(false)
   })
