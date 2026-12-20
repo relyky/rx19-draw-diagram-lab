@@ -73,7 +73,7 @@ describe('pageMachine', () => {
 
   it('步進導致家戶死亡時進入 dead', () => {
     const a = start()
-    a.send({ type: 'RESTART', params: { ...DEFAULT_PARAMS, maxStamina: 1 } })
+    a.send({ type: 'RESTART', params: { ...DEFAULT_PARAMS, maxStamina: 1, initialPopulation: 1 } })
     a.send({ type: 'TOGGLE' })
     a.send({ type: 'STEP' })
     expect(a.getSnapshot().value).toBe('dead')
@@ -83,7 +83,7 @@ describe('pageMachine', () => {
 
   it('家戶死亡時自動停在 dead,重新開始套用新參數', () => {
     const a = start()
-    a.send({ type: 'RESTART', params: { ...DEFAULT_PARAMS, maxStamina: 1 } })
+    a.send({ type: 'RESTART', params: { ...DEFAULT_PARAMS, maxStamina: 1, initialPopulation: 1 } })
     a.send({ type: 'TICK', dt: CYCLE_MS })
     expect(a.getSnapshot().value).toBe('dead')
     expect(a.getSnapshot().context.sim.dead).toBe(true)
@@ -130,7 +130,7 @@ describe('pageMachine 貨幣分布歷史', () => {
 
   it('家戶死亡時停在死亡那一週,之後不再新增', () => {
     const a = start()
-    a.send({ type: 'RESTART', params: { ...DEFAULT_PARAMS, maxStamina: 1 } })
+    a.send({ type: 'RESTART', params: { ...DEFAULT_PARAMS, maxStamina: 1, initialPopulation: 1 } })
     a.send({ type: 'TICK', dt: CYCLE_MS * 3 })
     expect(cycles(a)).toEqual([0, 1])
     a.send({ type: 'TICK', dt: CYCLE_MS * 3 })
@@ -158,13 +158,14 @@ describe('pageMachine 糧食與人口走勢歷史', () => {
     expect(history(a).map((p) => p.cycle)).toEqual([0])
   })
 
-  it('預設參數跑到死亡:停在死亡那週並有死亡標記', () => {
+  it('每週體力歸零跑到死光:停在死亡那週並有死亡標記', () => {
     const a = start()
-    a.send({ type: 'TICK', dt: CYCLE_MS * 600 })
+    a.send({ type: 'RESTART', params: { ...DEFAULT_PARAMS, maxStamina: 1 } })
+    a.send({ type: 'TICK', dt: CYCLE_MS * 30 })
     expect(a.getSnapshot().value).toBe('dead')
     const h = history(a)
-    expect(h[h.length - 1]).toMatchObject({ cycle: 534, dead: true })
-    expect(foodChart(h).death).toBe(foodChart(h).x(534))
+    expect(h[h.length - 1]).toMatchObject({ cycle: 17, dead: true, population: 0 })
+    expect(foodChart(h).death).toBe(foodChart(h).x(17))
     a.send({ type: 'TICK', dt: CYCLE_MS * 3 })
     expect(history(a)).toBe(h)
   })

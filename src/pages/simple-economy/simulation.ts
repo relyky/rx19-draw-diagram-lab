@@ -36,7 +36,7 @@ export const SUSTAIN_OFF = {
   spoilagePercent: 0,
 } as const satisfies Partial<SimParams>
 
-/** 實測可長期穩定人口的一組永續規則(預設其他參數下,第 50 年後人口約在 195–214 人間擺盪)。 */
+/** 實測可長期穩定人口的一組永續規則(預設其他參數下,第 50 年後人口約在 198–212 人間擺盪)。 */
 export const SUSTAIN_RECOMMENDED = {
   landCapacity: 150,
   fixedWorkStamina: 8,
@@ -122,9 +122,18 @@ export interface WeeklyValues {
   refillGot: number
   /** 補充需求:本週補滿到最大體力所需的每人體力;死亡那週為 0。 */
   refillNeed: number
+  /** 體力歸零死亡人數:本週自然消耗使體力歸零而死亡的人數;沒有歸零為 0。 */
+  famineDeaths: number
 }
 
-const NO_WEEKLY: WeeklyValues = { goodsConsumed: 0, goodsProduced: 0, staminaAfterRefill: 0, refillGot: 0, refillNeed: 0 }
+const NO_WEEKLY: WeeklyValues = {
+  goodsConsumed: 0,
+  goodsProduced: 0,
+  staminaAfterRefill: 0,
+  refillGot: 0,
+  refillNeed: 0,
+  famineDeaths: 0,
+}
 const EMPTY_YTD: YearToDate = { gdp: 0, gtv: 0, refillGot: 0, refillNeed: 0 }
 const EMPTY_TALLY: RefillTally = { refillGot: 0, refillNeed: 0 }
 const NO_STAMINA_STEPS: StaminaSteps = { decay: 0, refill: 0, sent: 0 }
@@ -161,21 +170,24 @@ const ANNUAL_GROWTH_POINTS: CurvePoints = [
 
 /** 本期糧食充足率 → 每 4 週減少率(%)。 */
 const PERIOD_DECLINE_POINTS: CurvePoints = [
-  [0, 10],
-  [0.1, 6],
-  [0.2, 3.3],
-  [0.3, 1.7],
-  [0.4, 0.8],
-  [0.5, 0.4],
+  [0, 75],
+  [0.1, 55],
+  [0.2, 35],
+  [0.3, 20],
+  [0.4, 10],
+  [0.5, 5],
   [0.6, 0],
 ]
+
+/** 體力歸零時死亡的人口比例。 */
+export const FAMINE_DEATH_RATE = 0.25
 
 /** 年增加率(%):70% 以下一律 0,100% 以上封頂 5。 */
 export function annualGrowthPercent(sufficiency: number): number {
   return interpolate(ANNUAL_GROWTH_POINTS, sufficiency)
 }
 
-/** 每 4 週減少率(%,正值):60% 以上一律 0,0% 為 10。 */
+/** 每 4 週減少率(%,正值):60% 以上一律 0,0% 為 75。 */
 export function periodDeclinePercent(sufficiency: number): number {
   return interpolate(PERIOD_DECLINE_POINTS, sufficiency)
 }
@@ -352,7 +364,14 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
 
   // 家戶
   hh.stamina -= 1
-  const dead = hh.stamina <= 0
+  let famineDeaths = 0
+  if (hh.stamina <= 0) {
+    // 體力歸零:一部分人口死亡(至少 1 人),倖存者體力重設為 1,本週照常進行
+    famineDeaths = Math.min(hh.population, Math.max(1, Math.floor(hh.population * FAMINE_DEATH_RATE)))
+    hh.population -= famineDeaths
+    hh.stamina = hh.population > 0 ? 1 : 0
+  }
+  const dead = hh.population === 0
   let spent = 0
   let staminaSent = 0
   let refill = 0
@@ -374,7 +393,8 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
       staminaSent = Math.max(0, Math.min(params.fixedWorkStamina, hh.stamina - 1))
       hh.stamina -= staminaSent
     } else if (hh.stamina > params.sellThreshold) {
-      staminaSent = half(hh.stamina)
+      // 賣一半,但只賣超過賣體力門檻的部分,至少留下門檻的體力
+      staminaSent = Math.min(half(hh.stamina), hh.stamina - params.sellThreshold)
       hh.stamina -= staminaSent
     }
   }
@@ -448,7 +468,7 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
   let ytdAfter = current
   let pendingDecline = state.pendingDecline
   let starved = false
-  // 體力歸零死亡的那週不結算人口
+  // 家戶死亡(人口歸零)的那週不結算人口
   if (cycle % CYCLES_PER_PERIOD === 0) {
     // 每 4 週結算人口減少
     if (!dead) {
@@ -490,6 +510,6 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
       goodsMarket: recordDeals(sale, purchase),
       laborMarket: recordDeals(laborSale, hire),
     },
-    weekly: { goodsConsumed, goodsProduced, staminaAfterRefill, refillGot: refill, refillNeed },
+    weekly: { goodsConsumed, goodsProduced, staminaAfterRefill, refillGot: refill, refillNeed, famineDeaths },
   }
 }

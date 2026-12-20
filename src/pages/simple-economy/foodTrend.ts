@@ -19,8 +19,10 @@ export interface FoodPoint extends WeeklyPoint {
   year: RefillTally
   /** 這一週結算後的人口。 */
   population: number
-  /** 與上一週相比的人口增減量;只有結算週不為 0。 */
+  /** 與上一週相比的人口增減量(含體力歸零死亡);只有結算週與體力歸零那週不為 0。 */
   populationChange: number
+  /** 這一週因體力歸零死亡的人數。 */
+  famineDeaths: number
   /** 家戶在這一週死亡。 */
   dead: boolean
 }
@@ -36,7 +38,15 @@ function accumulate(prev: RefillTally, s: SimState, span: number): RefillTally {
 
 function foodPoint(prev: FoodPoint | undefined, s: SimState): FoodPoint {
   if (prev === undefined || s.cycle === 0) {
-    return { cycle: s.cycle, period: EMPTY, year: EMPTY, population: s.hh.population, populationChange: 0, dead: s.dead }
+    return {
+      cycle: s.cycle,
+      period: EMPTY,
+      year: EMPTY,
+      population: s.hh.population,
+      populationChange: 0,
+      famineDeaths: 0,
+      dead: s.dead,
+    }
   }
   return {
     cycle: s.cycle,
@@ -44,6 +54,7 @@ function foodPoint(prev: FoodPoint | undefined, s: SimState): FoodPoint {
     year: accumulate(prev.year, s, CYCLES_PER_YEAR),
     population: s.hh.population,
     populationChange: s.hh.population - prev.population,
+    famineDeaths: s.weekly.famineDeaths,
     dead: s.dead,
   }
 }
@@ -172,10 +183,14 @@ function tallyRow(name: string, t: RefillTally): string {
   return `${name} Σ${t.refillGot}/${t.refillNeed} = ${formatPercent(foodSufficiency(t))}`
 }
 
-/** 提示框內容:本期、今年的 Σ實得/Σ需求與充足率,人口與該週的結算增減。 */
+/** 提示框內容:本期、今年的 Σ實得/Σ需求與充足率,人口與該週的體力歸零死亡、結算增減。 */
 export function foodTooltipRows(p: FoodPoint): string[] {
-  const kind = p.cycle % CYCLES_PER_YEAR === 0 ? '年末結算' : '本期結算'
-  const population = p.populationChange === 0 ? `人口 ${p.population}` : `人口 ${p.population}(${kind} ${formatChange(p.populationChange)})`
+  const settled = p.populationChange + p.famineDeaths
+  const notes = [
+    ...(p.famineDeaths > 0 ? [`體力歸零 ${formatChange(-p.famineDeaths)}`] : []),
+    ...(settled !== 0 ? [`${p.cycle % CYCLES_PER_YEAR === 0 ? '年末結算' : '本期結算'} ${formatChange(settled)}`] : []),
+  ]
+  const population = notes.length === 0 ? `人口 ${p.population}` : `人口 ${p.population}(${notes.join('、')})`
   return [tallyRow('本期', p.period), tallyRow('今年', p.year), population]
 }
 

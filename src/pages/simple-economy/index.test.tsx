@@ -215,6 +215,9 @@ describe('SimpleEconomyPage 數量模擬', () => {
     const maxStamina = screen.getByLabelText('最大體力')
     await user.clear(maxStamina)
     await user.type(maxStamina, '1')
+    // 人口 1:體力歸零即全數死亡,第 1 週就死
+    await user.clear(screen.getByLabelText('初始人口'))
+    await user.type(screen.getByLabelText('初始人口'), '1')
     expect(value(nodeState('家戶'), '體力')).toHaveTextContent('24')
     await user.click(screen.getByRole('button', { name: '重新開始' }))
     expect(value(nodeState('家戶'), '體力')).toHaveTextContent('1')
@@ -405,6 +408,9 @@ describe('SimpleEconomyPage 貨幣分布', () => {
     const maxStamina = screen.getByLabelText('最大體力')
     await user.clear(maxStamina)
     await user.type(maxStamina, '1')
+    // 人口 1:體力歸零即全數死亡,第 1 週就死
+    await user.clear(screen.getByLabelText('初始人口'))
+    await user.type(screen.getByLabelText('初始人口'), '1')
     await user.click(screen.getByRole('button', { name: '重新開始' }))
     advance(2100)
     expect(screen.getByRole('alert')).toHaveTextContent('家戶於第 1 年第 1 週死亡')
@@ -555,6 +561,9 @@ describe('SimpleEconomyPage 糧食與人口走勢', () => {
     const maxStamina = screen.getByLabelText('最大體力')
     await user.clear(maxStamina)
     await user.type(maxStamina, '1')
+    // 人口 1:體力歸零即全數死亡,第 1 週就死
+    await user.clear(screen.getByLabelText('初始人口'))
+    await user.type(screen.getByLabelText('初始人口'), '1')
     await user.click(screen.getByRole('button', { name: '重新開始' }))
     advance(2100)
     expect(screen.getByRole('alert')).toHaveTextContent('家戶於第 1 年第 1 週死亡')
@@ -618,6 +627,9 @@ describe('SimpleEconomyPage 節點每週數值', () => {
     const maxStamina = screen.getByLabelText('最大體力')
     await user.clear(maxStamina)
     await user.type(maxStamina, '1')
+    // 人口 1:體力歸零即全數死亡,第 1 週就死
+    await user.clear(screen.getByLabelText('初始人口'))
+    await user.type(screen.getByLabelText('初始人口'), '1')
     await user.click(screen.getByRole('button', { name: '重新開始' }))
     advance(2100)
     expect(screen.getByRole('alert')).toBeInTheDocument()
@@ -683,6 +695,9 @@ describe('SimpleEconomyPage 節點每週數值', () => {
     const maxStamina = screen.getByLabelText('最大體力')
     await user.clear(maxStamina)
     await user.type(maxStamina, '1')
+    // 人口 1:體力歸零即全數死亡,第 1 週就死
+    await user.clear(screen.getByLabelText('初始人口'))
+    await user.type(screen.getByLabelText('初始人口'), '1')
     await user.click(screen.getByRole('button', { name: '重新開始' }))
     advance(2100)
     expect(screen.getByRole('alert')).toBeInTheDocument()
@@ -748,6 +763,9 @@ describe('SimpleEconomyPage 流線粗細', () => {
     const maxStamina = screen.getByLabelText('最大體力')
     await user.clear(maxStamina)
     await user.type(maxStamina, '1')
+    // 人口 1:體力歸零即全數死亡,第 1 週就死
+    await user.clear(screen.getByLabelText('初始人口'))
+    await user.type(screen.getByLabelText('初始人口'), '1')
     await user.click(screen.getByRole('button', { name: '重新開始' }))
     advance(2100)
     expect(screen.getByRole('alert')).toBeInTheDocument()

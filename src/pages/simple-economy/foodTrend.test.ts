@@ -35,13 +35,36 @@ function run(params: SimParams = DEFAULT_PARAMS, maxCycles = 5000) {
 const isPeriodEnd = (c: number) => c % CYCLES_PER_PERIOD === 0
 const isYearEnd = (c: number) => c % CYCLES_PER_YEAR === 0
 
-describe('recordFood 與引擎互相驗算', () => {
-  const { sim, history, weeks } = run()
+/** 每週都體力歸零的參數:人口每週減少 25%,第 17 週死光。 */
+const FAMINE: SimParams = { ...DEFAULT_PARAMS, maxStamina: 1 }
 
-  it('預設參數第 534 週死亡;開局一點的累計皆為 0', () => {
-    expect(sim.cycle).toBe(534)
+/** 依規則重算這一週的人口變動:體力歸零死亡 + 本期減少 + 年度增加。 */
+function expectedChange({ point, prev, sim: s }: Week): number {
+  const famine = prev.hh.stamina === 1 ? Math.min(prev.hh.population, Math.max(1, Math.floor(prev.hh.population / 4))) : 0
+  const afterFamine = prev.hh.population - famine
+  if (!isPeriodEnd(point.cycle) || afterFamine === 0) return 0 - famine
+  const { decline } = periodDecline(afterFamine, prev.pendingDecline, periodSufficiency(point))
+  const afterDecline = afterFamine - decline
+  const growth = isYearEnd(point.cycle) && afterDecline > 0 ? annualGrowth(afterDecline, yearSufficiency(point)) : 0
+  expect(s.hh.population).toBe(afterDecline + growth)
+  return growth - decline - famine
+}
+
+describe('recordFood 與引擎互相驗算(預設參數 30 年)', () => {
+  const { sim, history, weeks } = run(DEFAULT_PARAMS, 30 * CYCLES_PER_YEAR)
+
+  it('預設參數 30 年內存活;開局一點的累計皆為 0', () => {
+    expect(sim.dead).toBe(false)
     expect(run(DEFAULT_PARAMS, 0).history).toEqual([
-      { cycle: 0, period: { refillGot: 0, refillNeed: 0 }, year: { refillGot: 0, refillNeed: 0 }, population: 100, populationChange: 0, dead: false },
+      {
+        cycle: 0,
+        period: { refillGot: 0, refillNeed: 0 },
+        year: { refillGot: 0, refillNeed: 0 },
+        population: 100,
+        populationChange: 0,
+        famineDeaths: 0,
+        dead: false,
+      },
     ])
   })
 
@@ -53,8 +76,9 @@ describe('recordFood 與引擎互相驗算', () => {
   })
 
   it('每個 4 週結算週:累加出的本期充足率 = 引擎結算當期用的充足率(扣掉的人數與待減人數吻合)', () => {
-    const settled = weeks.filter(({ point }) => isPeriodEnd(point.cycle) && !point.dead)
-    expect(settled.length).toBeGreaterThan(100)
+    const settled = weeks.filter(({ point }) => isPeriodEnd(point.cycle))
+    expect(settled).toHaveLength(390)
+    expect(settled.some(({ point }) => periodSufficiency(point) < 0.6)).toBe(true)
     for (const { point, prev, sim: s } of settled) {
       expect(point.period).toEqual({
         refillGot: prev.stats.period.refillGot + s.weekly.refillGot,
@@ -67,35 +91,45 @@ describe('recordFood 與引擎互相驗算', () => {
 
   it('每個年末週:累加出的今年充足率 = 年度表格的糧食充足率', () => {
     const yearEnds = weeks.filter(({ point }) => isYearEnd(point.cycle))
-    expect(yearEnds).toHaveLength(10)
+    expect(yearEnds).toHaveLength(30)
     for (const { point, sim: s } of yearEnds) {
       expect(yearSufficiency(point)).toBe(s.stats.years[s.stats.years.length - 1].sufficiency)
     }
   })
 
   it('人口只在結算週變動,且變動量 = 以同週充足率套用人口減少/增加規則的結果', () => {
-    for (const { point, prev, sim: s } of weeks) {
-      expect(point.population).toBe(prev.hh.population + point.populationChange)
-      // 體力歸零死亡的那週不結算;人口減少到 0 的那週照常結算
-      const staminaDeath = s.dead && s.hh.population > 0 && s.hh.stamina <= 0
-      if (!isPeriodEnd(point.cycle) || staminaDeath) {
-        expect(point.populationChange).toBe(0)
-        continue
-      }
-      const { decline } = periodDecline(prev.hh.population, prev.pendingDecline, periodSufficiency(point))
-      const afterDecline = prev.hh.population - decline
-      const growth = isYearEnd(point.cycle) && afterDecline > 0 ? annualGrowth(afterDecline, yearSufficiency(point)) : 0
-      expect(point.populationChange).toBe(growth - decline)
+    for (const w of weeks) {
+      expect(w.point.population).toBe(w.prev.hh.population + w.point.populationChange)
+      expect(w.point.populationChange).toBe(expectedChange(w))
     }
     expect(weeks.some(({ point }) => point.populationChange > 0)).toBe(true)
     expect(weeks.some(({ point }) => point.populationChange < 0)).toBe(true)
   })
 
-  it('只有死亡那週標記死亡,且累計與人口不變', () => {
+  it('最多保留最近 260 週', () => {
+    expect(history).toHaveLength(260)
+    expect(history[0].cycle).toBe(1301)
+  })
+})
+
+describe('recordFood 體力歸零與死亡', () => {
+  const { sim, history, weeks } = run(FAMINE)
+
+  it('每週體力歸零:記下死亡人數,人口變動 = 依規則重算的結果', () => {
+    for (const w of weeks) {
+      expect(w.point.famineDeaths).toBe(w.sim.weekly.famineDeaths)
+      expect(w.point.populationChange).toBe(expectedChange(w))
+    }
+    // 100 → 75 → 57 → 43 …
+    expect(history.slice(0, 4).map((p) => p.population)).toEqual([100, 75, 57, 43])
+  })
+
+  it('人口死光那週標記死亡,圖停在那一週並有死亡標記', () => {
+    expect(sim.cycle).toBe(17)
     const last = history[history.length - 1]
-    expect(history.filter((p) => p.dead).map((p) => p.cycle)).toEqual([534])
-    expect(last.populationChange).toBe(0)
-    expect(last.period).toEqual(history[history.length - 2].period)
+    expect(history.filter((p) => p.dead).map((p) => p.cycle)).toEqual([17])
+    expect(last.population).toBe(0)
+    expect(foodChart(history).death).toBe(foodChart(history).x(17))
   })
 
   it('死亡落在一期的第 1 週時不重新起算,沿用上一週的累計', () => {
@@ -112,11 +146,6 @@ describe('recordFood 與引擎互相驗算', () => {
     expect(h[h.length - 1].period).toEqual({ refillGot: 4, refillNeed: 16 })
     expect(periodSufficiency(h[h.length - 1])).toBe(0.25)
   })
-
-  it('最多保留最近 260 週', () => {
-    expect(history).toHaveLength(260)
-    expect(history[0].cycle).toBe(275)
-  })
 })
 
 /** 只指定累計與人口的一週。 */
@@ -127,6 +156,7 @@ function fp(cycle: number, o: Partial<Omit<FoodPoint, 'cycle'>> = {}): FoodPoint
     year: { refillGot: 0, refillNeed: 0 },
     population: 100,
     populationChange: 0,
+    famineDeaths: 0,
     dead: false,
     ...o,
   }
@@ -205,6 +235,13 @@ describe('foodTooltipRows', () => {
   it('年末結算寫「年末結算」;沒有變動只寫人口;需求為 0 時為 100%', () => {
     expect(foodTooltipRows(fp(52, { population: 105, populationChange: 5 }))[2]).toBe('人口 105(年末結算 +5)')
     expect(foodTooltipRows(fp(0))).toEqual(['本期 Σ0/0 = 100.0%', '今年 Σ0/0 = 100.0%', '人口 100'])
+  })
+
+  it('體力歸零那週列出死亡人數;同週也結算時兩者都列', () => {
+    expect(foodTooltipRows(fp(5, { population: 75, populationChange: -25, famineDeaths: 25 }))[2]).toBe('人口 75(體力歸零 −25)')
+    expect(foodTooltipRows(fp(8, { population: 70, populationChange: -30, famineDeaths: 25 }))[2]).toBe(
+      '人口 70(體力歸零 −25、本期結算 −5)',
+    )
   })
 })
 
