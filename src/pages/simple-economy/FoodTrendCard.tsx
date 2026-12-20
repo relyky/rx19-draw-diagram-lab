@@ -92,7 +92,7 @@ export function FoodTrendCard({ history }: { history: readonly FoodPoint[] }) {
           <path d={chart.lines.year} className="se-food-line se-food-year" />
           <path d={chart.lines.population} className="se-food-line se-food-population" />
           {chart.changes.map((c) => (
-            <text key={`c${c.x}`} className="se-food-change" x={c.x} y={c.y - 4} textAnchor="middle">
+            <text key={`c${c.x}`} className="se-food-change" x={c.x + 3} y={c.y - 4} textAnchor="start">
               {c.label}
             </text>
           ))}
