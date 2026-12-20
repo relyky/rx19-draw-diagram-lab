@@ -64,15 +64,15 @@ describe('stepCycle', () => {
     expect(s.laborMarket).toEqual({ labor: 120, money: 9720 })
   })
 
-  it('第二週期:買入付出全部貨幣;勞動力市場先賣後買;返的東西下週期才可用', () => {
+  it('第二週期:買入只付剛好的金額並找零;勞動力市場先賣後買;返的東西下週期才可用', () => {
     const s = stepCycle(stepCycle(initialState(P), P), P)
-    // 消費 1080 元:floor(100 × 1080 ÷ 9180) = 11 個
-    // 出售 5 體力:floor(9720 × 5 ÷ 125) = 388
-    // 雇用 450 元,在出售之後:floor(125 × 450 ÷ 9782) = 5 勞動力
-    expect(s.hh).toEqual({ population: 1, stamina: 5, goods: 11, money: 388 })
-    expect(s.firm).toEqual({ goods: 0, money: 450, labor: 5 })
-    expect(s.goodsMarket).toEqual({ goods: 89, money: 9180 })
-    expect(s.laborMarket).toEqual({ labor: 120, money: 9782 })
+    // 消費 1080 元:floor(100 × 1080 ÷ 9180) = 11 個,付 round(8100 × 11 ÷ 89 = 1001.12) = 1001,找零 79
+    // 出售 5 體力:round(9720 × 5 ÷ 125 = 388.8) = 389
+    // 雇用 450 元,在出售之後:floor(125 × 450 ÷ 9781) = 5 勞動力,付 round(9331 × 5 ÷ 120 = 388.79) = 389,找零 61
+    expect(s.hh).toEqual({ population: 1, stamina: 5, goods: 11, money: 389 + 79 })
+    expect(s.firm).toEqual({ goods: 0, money: 450 + 61, labor: 5 })
+    expect(s.goodsMarket).toEqual({ goods: 89, money: 9101 })
+    expect(s.laborMarket).toEqual({ labor: 120, money: 9720 })
   })
 
   it('家戶以週期開始的商品補體力,不足一份的商品保留,補完再決定出售', () => {
@@ -89,9 +89,10 @@ describe('stepCycle', () => {
 
   it('企業把勞動力轉成商品,週期開始有勞動力時照樣雇用', () => {
     const s = stepCycle(stateWith({ firm: { goods: 0, labor: 3, money: 1000 } }), P)
-    // 3 勞動力 → 30 商品;雇用 500 元,在家戶出售 12 之後:floor(120 × 500 ÷ 10220) = 5
-    expect(s.firm).toEqual({ goods: 30, money: 500, labor: 5 })
-    expect(s.laborMarket).toEqual({ labor: 115, money: 10220 })
+    // 3 勞動力 → 30 商品;雇用 500 元,在家戶出售 12 之後:floor(120 × 500 ÷ 10220) = 5,
+    // 付 round(9720 × 5 ÷ 115 = 422.6) = 423,找零 77
+    expect(s.firm).toEqual({ goods: 30, money: 500 + 77, labor: 5 })
+    expect(s.laborMarket).toEqual({ labor: 115, money: 10143 })
   })
 
   it('家戶體力歸零即死亡,不再交易,貨幣與商品保留;企業照常運作', () => {
@@ -126,9 +127,9 @@ describe('stepCycle 成交紀錄', () => {
 
   it('第二週期:只記本週的賣出與買入', () => {
     const s = stepCycle(stepCycle(initialState(P), P), P)
-    // 商品:無銷售;消費付 1080 買 11。勞動力:出售 5 得 388;雇用付 450 買 5
-    expect(s.deals.goodsMarket).toEqual({ sale: none, buy: { amount: 1080, qty: 11 } })
-    expect(s.deals.laborMarket).toEqual({ sale: { amount: 388, qty: 5 }, buy: { amount: 450, qty: 5 } })
+    // 商品:無銷售;消費買 11 付 1001。勞動力:出售 5 得 389;雇用買 5 付 389
+    expect(s.deals.goodsMarket).toEqual({ sale: none, buy: { amount: 1001, qty: 11 } })
+    expect(s.deals.laborMarket).toEqual({ sale: { amount: 389, qty: 5 }, buy: { amount: 389, qty: 5 } })
   })
 
   it('本週完全沒有成交時,賣出與買入皆為 0', () => {
@@ -149,10 +150,11 @@ describe('stepCycle 成交紀錄', () => {
     }
     const s0 = initialState(Q)
     const s = stepCycle({ ...s0, hh: { ...s0.hh, money: 100000 } }, Q)
-    // 銷售:floor(10⁷ × 10⁴ ÷ 1,010,000) = 99009;消費:floor(1,010,000 × 10⁵ ÷ 10,000,991) = 10098
+    // 銷售:round(10⁷ × 10⁴ ÷ 1,010,000 = 99009.9) = 99010
+    // 消費:floor(1,010,000 × 10⁵ ÷ 10,000,990) = 10099,付 round(9,900,990 × 10099 ÷ 999,901 = 99999.998) = 100000
     expect(s.deals.goodsMarket).toEqual({
-      sale: { amount: 99009, qty: 10000 },
-      buy: { amount: 100000, qty: 10098 },
+      sale: { amount: 99010, qty: 10000 },
+      buy: { amount: 100000, qty: 10099 },
     })
   })
 })
@@ -167,8 +169,8 @@ describe('stepCycle 人口', () => {
   })
 
   it.each([
-    { goods: 31, stamina: 10, left: 1, money: 2527 }, // 補 floor(31/15)=2 → 21,出售 11 × 3 人:floor(10800 × 33 ÷ 141)
-    { goods: 14, stamina: 9, left: 14, money: 2347 }, // 不足 15 個不補,出售 10 × 3 人:floor(10800 × 30 ÷ 138)
+    { goods: 31, stamina: 10, left: 1, money: 2528 }, // 補 floor(31/15)=2 → 21,出售 11 × 3 人:round(10800 × 33 ÷ 141 = 2527.66)
+    { goods: 14, stamina: 9, left: 14, money: 2348 }, // 不足 15 個不補,出售 10 × 3 人:round(10800 × 30 ÷ 138 = 2347.83)
   ])('補 1 體力需 商品消耗比 × 人口 個商品:商品 $goods', ({ goods, stamina, left, money }) => {
     const Q: SimParams = { ...P, initialPopulation: 3 }
     const s0 = initialState(Q)
@@ -236,8 +238,8 @@ describe('統計', () => {
     const s = stepCycle(stepCycle(initialState(P), P), P)
     // 補充需求:第 1 週 24−23=1、第 2 週 24−10=14;兩週都沒有商品可補
     expect(s.stats.current).toEqual({
-      gdp: 1080,
-      gtv: 900 + 1080 + 1080 + 388 + 450,
+      gdp: 1001,
+      gtv: 900 + 1080 + 1001 + 389 + 389,
       refillGot: 0,
       refillNeed: 15,
     })
@@ -548,5 +550,35 @@ describe('stepCycle 商品消耗數與商品生產數', () => {
     const s = stepCycle({ ...s0, firm: { ...s0.firm, goods: 0, labor: 7 } }, Q)
     // 7 × 10 × 150 ÷ 200 = 52.5 → 52
     expect(s.weekly.goodsProduced).toBe(52)
+  })
+})
+
+describe('恆定乘積市場的取整', () => {
+  it('買入:成交量無條件捨去,金額只收剛好的銀行家捨入值,其餘找零', () => {
+    // 商品市場 10000 個、100000 元;家戶帶 1050 元
+    // 成交量 floor(10000 × 1050 ÷ 101050 = 103.9) = 103;金額 round(100000 × 103 ÷ 9897 = 1040.72) = 1041
+    const s0 = stateWith({ hh: { money: 1050 }, firm: { goods: 0 }, goodsMarket: { goods: 10000, money: 100000 } })
+    const s = stepCycle(s0, P)
+    expect(s.deals.goodsMarket.buy).toEqual({ amount: 1041, qty: 103 })
+    expect(s.goodsMarket).toEqual({ goods: 10000 - 103, money: 100000 + 1041 })
+  })
+
+  it('買入:極低價時至少付 1', () => {
+    // 商品市場 10000 個、1000 元(牌價 0.1);帶 1 元買到 floor(10000 × 1 ÷ 1001) = 9 個,精確金額 0.9 → 至少 1
+    const s0 = stateWith({ hh: { money: 1 }, firm: { goods: 0 }, goodsMarket: { goods: 10000, money: 1000 } })
+    expect(stepCycle(s0, P).deals.goodsMarket.buy).toEqual({ amount: 1, qty: 9 })
+  })
+
+  it('長期不漂移:建議值下第 50 到 100 年商品牌價變動不到 2%', () => {
+    const Q: SimParams = { ...DEFAULT_PARAMS, ...SUSTAIN_RECOMMENDED }
+    let s = initialState(Q)
+    let at50 = 0
+    for (let y = 1; y <= 100; y++) {
+      for (let w = 0; w < 52; w++) s = stepCycle(s, Q)
+      if (y === 50) at50 = postedPrice(s.goodsMarket.money, s.goodsMarket.goods)
+    }
+    expect(s.dead).toBe(false)
+    const at100 = postedPrice(s.goodsMarket.money, s.goodsMarket.goods)
+    expect(Math.abs(at100 - at50) / at50).toBeLessThan(0.02)
   })
 })
