@@ -272,7 +272,7 @@ const PARAM_GROUPS: readonly { id: ParamGroup; title: string; note: string }[] =
   {
     id: 'sustain',
     title: '永續規則',
-    note: '填 0 為關閉。建議值:土地承載 150、固定工時 8、存貨腐壞 10。',
+    note: '填 0 為關閉。建議值:土地承載 150、存貨腐壞 10。',
   },
 ]
 
@@ -285,10 +285,10 @@ const PARAM_FIELDS: readonly { key: keyof SimParams; label: string; min: number;
   { key: 'laborMarketMoney', label: '勞動力市場初始貨幣', min: 0, group: 'initial' },
   { key: 'maxStamina', label: '最大體力', min: 1, group: 'rule' },
   { key: 'sellThreshold', label: '賣體力門檻', min: 0, group: 'rule' },
+  { key: 'fixedWorkStamina', label: '固定工時(每週每人出售體力)', min: 1, group: 'rule' },
   { key: 'goodsPerStamina', label: '商品消耗比', min: 1, group: 'rule' },
   { key: 'goodsPerLabor', label: '勞動力產出比', min: 0, group: 'rule' },
   { key: 'landCapacity', label: '土地承載 K', min: 0, group: 'sustain' },
-  { key: 'fixedWorkStamina', label: '固定工時(每週出售體力)', min: 0, group: 'sustain' },
   { key: 'spoilagePercent', label: '存貨每週腐壞 %', min: 0, max: 100, group: 'sustain' },
 ]
 

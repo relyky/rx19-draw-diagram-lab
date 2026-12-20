@@ -22,6 +22,7 @@ const P: SimParams = {
   initialPopulation: 1,
   maxStamina: 24,
   sellThreshold: 4,
+  fixedWorkStamina: 12,
   goodsPerStamina: 5,
   goodsPerLabor: 10,
   firmGoods: 10,
@@ -54,7 +55,7 @@ function stateWith(patch: {
 }
 
 describe('stepCycle', () => {
-  it('第一週期:家戶出售 ceil(23/2)=12 體力、企業賣出 10 商品,皆全數成交', () => {
+  it('第一週期:家戶出售 min(固定工時 12, 23 − 門檻 4)=12 體力、企業賣出 10 商品,皆全數成交', () => {
     const s = stepCycle(initialState(P), P)
     // 銷售:floor(9000 × 10 ÷ 100) = 900;勞動力出售:floor(10800 × 12 ÷ 120) = 1080
     expect(s.cycle).toBe(1)
@@ -67,18 +68,18 @@ describe('stepCycle', () => {
   it('第二週期:買入只付剛好的金額並找零;勞動力市場先賣後買;返的東西下週期才可用', () => {
     const s = stepCycle(stepCycle(initialState(P), P), P)
     // 消費 1080 元:floor(100 × 1080 ÷ 9180) = 11 個,付 round(8100 × 11 ÷ 89 = 1001.12) = 1001,找零 79
-    // 出售 5 體力:round(9720 × 5 ÷ 125 = 388.8) = 389
-    // 雇用 450 元,在出售之後:floor(125 × 450 ÷ 9781) = 5 勞動力,付 round(9331 × 5 ÷ 120 = 388.79) = 389,找零 61
-    expect(s.hh).toEqual({ population: 1, stamina: 5, goods: 11, money: 389 + 79 })
-    expect(s.firm).toEqual({ goods: 0, money: 450 + 61, labor: 5 })
+    // 體力 11→10,出售 min(12, 10 − 4) = 6 體力:round(9720 × 6 ÷ 126 = 462.86) = 463
+    // 雇用 450 元,在出售之後:floor(126 × 450 ÷ 9707) = 5 勞動力,付 round(9257 × 5 ÷ 121 = 382.52) = 383,找零 67
+    expect(s.hh).toEqual({ population: 1, stamina: 4, goods: 11, money: 463 + 79 })
+    expect(s.firm).toEqual({ goods: 0, money: 450 + 67, labor: 5 })
     expect(s.goodsMarket).toEqual({ goods: 89, money: 9101 })
-    expect(s.laborMarket).toEqual({ labor: 120, money: 9720 })
+    expect(s.laborMarket).toEqual({ labor: 121, money: 9640 })
   })
 
   it('家戶以週期開始的商品補體力,不足一份的商品保留,補完再決定出售', () => {
     const s = stepCycle(stateWith({ hh: { stamina: 20, goods: 12 } }), P)
-    // 20→19,補 floor(12/5)=2 → 21,剩 2 個商品;出售 ceil(21/2)=11,得 floor(10800 × 11 ÷ 119) = 998
-    expect(s.hh).toEqual({ population: 1, stamina: 10, goods: 2, money: 998 })
+    // 20→19,補 floor(12/5)=2 → 21,剩 2 個商品;出售 min(12, 21 − 4) = 12,得 round(10800 × 12 ÷ 120) = 1080
+    expect(s.hh).toEqual({ population: 1, stamina: 9, goods: 2, money: 1080 })
   })
 
   it('補體力不超過最大體力', () => {
@@ -103,10 +104,16 @@ describe('stepCycle', () => {
     expect(s.laborMarket).toEqual({ labor: 108, money: 10800 })
   })
 
-  it('出售體力只賣超過賣體力門檻的部分:補後 6、門檻 4 → 賣 min(3, 2) = 2,留 4', () => {
-    const s = stepCycle(stateWith({ hh: { stamina: 7, goods: 0 } }), P)
-    expect(s.staminaSteps.sent).toBe(2)
-    expect(s.hh.stamina).toBe(4)
+  it.each([
+    // [週期開始體力, 補後體力, 出售, 留下]
+    [24, 23, 8, 15], // 超過門檻很多:賣滿固定工時 8
+    [7, 6, 2, 4], // 補後 6、門檻 4:只賣超過門檻的 2
+    [5, 4, 0, 4], // 補後 4 不大於門檻 4:不出售
+  ])('固定工時 8、門檻 4:體力 %i 補後 %i → 出售 %i,留 %i', (start, _after, sent, left) => {
+    const Q: SimParams = { ...P, fixedWorkStamina: 8 }
+    const s = stepCycle(stateWith({ hh: { stamina: start, goods: 0 } }), Q)
+    expect(s.staminaSteps.sent).toBe(sent)
+    expect(s.hh.stamina).toBe(left)
   })
 
   it('死亡後不再推進', () => {
@@ -133,9 +140,9 @@ describe('stepCycle 成交紀錄', () => {
 
   it('第二週期:只記本週的賣出與買入', () => {
     const s = stepCycle(stepCycle(initialState(P), P), P)
-    // 商品:無銷售;消費買 11 付 1001。勞動力:出售 5 得 389;雇用買 5 付 389
+    // 商品:無銷售;消費買 11 付 1001。勞動力:出售 6 得 463;雇用買 5 付 383
     expect(s.deals.goodsMarket).toEqual({ sale: none, buy: { amount: 1001, qty: 11 } })
-    expect(s.deals.laborMarket).toEqual({ sale: { amount: 389, qty: 5 }, buy: { amount: 389, qty: 5 } })
+    expect(s.deals.laborMarket).toEqual({ sale: { amount: 463, qty: 6 }, buy: { amount: 383, qty: 5 } })
   })
 
   it('本週完全沒有成交時,賣出與買入皆為 0', () => {
@@ -175,8 +182,8 @@ describe('stepCycle 人口', () => {
   })
 
   it.each([
-    { goods: 31, stamina: 10, left: 1, money: 2528 }, // 補 floor(31/15)=2 → 21,出售 11 × 3 人:round(10800 × 33 ÷ 141 = 2527.66)
-    { goods: 14, stamina: 9, left: 14, money: 2348 }, // 不足 15 個不補,出售 10 × 3 人:round(10800 × 30 ÷ 138 = 2347.83)
+    { goods: 31, stamina: 9, left: 1, money: 2700 }, // 補 floor(31/15)=2 → 21,出售 12 × 3 人:round(10800 × 36 ÷ 144) = 2700
+    { goods: 14, stamina: 7, left: 14, money: 2700 }, // 不足 15 個不補,19 出售 12 × 3 人:2700
   ])('補 1 體力需 商品消耗比 × 人口 個商品:商品 $goods', ({ goods, stamina, left, money }) => {
     const Q: SimParams = { ...P, initialPopulation: 3 }
     const s0 = initialState(Q)
@@ -198,11 +205,11 @@ describe('預設參數平衡', () => {
     expect(s.dead).toBe(false)
   })
 
-  // 掃參數:人口減少要快到在體力歸零前收斂。實測末 50 年人口:預設 79–130、K 50 為 57–92、K 150 為 159–307
+  // 掃參數:人口減少要快到在體力歸零前收斂。實測末 50 年人口:預設 92–103、K 50 為 66–75、K 150 為 198–224
   it.each([
-    ['預設(土地承載 K 70)', DEFAULT_PARAMS, 60, 150],
-    ['土地承載 K 50', { ...DEFAULT_PARAMS, landCapacity: 50 }, 40, 110],
-    ['土地承載 K 150', { ...DEFAULT_PARAMS, landCapacity: 150 }, 120, 350],
+    ['預設(土地承載 K 70)', DEFAULT_PARAMS, 80, 115],
+    ['土地承載 K 50', { ...DEFAULT_PARAMS, landCapacity: 50 }, 55, 90],
+    ['土地承載 K 150', { ...DEFAULT_PARAMS, landCapacity: 150 }, 180, 245],
   ] as const)('%s:100 年內不死、體力不曾歸零,末 50 年人口在 %i 到 %i 之間', (_, params, lo, hi) => {
     let s = initialState(params)
     const pops: number[] = []
@@ -228,6 +235,7 @@ describe('initialState', () => {
       initialPopulation: 100,
       maxStamina: 24,
       sellThreshold: 3,
+      fixedWorkStamina: 8,
       goodsPerStamina: 3,
       goodsPerLabor: 8,
       firmGoods: 10000,
@@ -236,7 +244,6 @@ describe('initialState', () => {
       laborMarketLabor: 1000,
       laborMarketMoney: 100000,
       landCapacity: 70,
-      fixedWorkStamina: 0,
       spoilagePercent: 0,
     })
   })
@@ -268,7 +275,7 @@ describe('統計', () => {
     // 補充需求:第 1 週 24−23=1、第 2 週 24−10=14;兩週都沒有商品可補
     expect(s.stats.current).toEqual({
       gdp: 1001,
-      gtv: 900 + 1080 + 1001 + 389 + 389,
+      gtv: 900 + 1080 + 1001 + 463 + 383,
       refillGot: 0,
       refillNeed: 15,
     })
@@ -370,9 +377,9 @@ describe('糧食充足率與人口增減', () => {
 
   it('每週累計補充需求與實得,並回傳體力明細', () => {
     const s = stepCycle(stateWith({ hh: { stamina: 20, goods: 12 } }), P)
-    // 20→19,需求 5、補 2 → 21;送出 11 全數成交
+    // 20→19,需求 5、補 2 → 21;送出 12 全數成交
     expect(s.stats.current).toMatchObject({ refillGot: 2, refillNeed: 5 })
-    expect(s.staminaSteps).toEqual({ decay: 1, refill: 2, sent: 11 })
+    expect(s.staminaSteps).toEqual({ decay: 1, refill: 2, sent: 12 })
   })
 
   it('第 52 週入帳後結算人口,年度表格記結算後的人口', () => {
@@ -506,14 +513,6 @@ describe('永續規則', () => {
     expect(s.firm.goods).toBe(52)
   })
 
-  it('固定工時:每週出售固定體力,低於門檻也照常出售,至少留 1', () => {
-    const Q: SimParams = { ...P, fixedWorkStamina: 8 }
-    const s0 = initialState(Q)
-    expect(stepCycle(s0, Q).staminaSteps.sent).toBe(8)
-    // 體力 3(低於門檻 4)扣 1 後為 2,可出售 1
-    expect(stepCycle({ ...s0, hh: { ...s0.hh, stamina: 3 } }, Q).staminaSteps.sent).toBe(1)
-  })
-
   it('存貨腐壞:家戶商品每週減少 floor(商品×%)', () => {
     const Q: SimParams = { ...P, spoilagePercent: 10 }
     const s0 = stateWith({ hh: { stamina: 24, goods: 1005 } })
@@ -521,16 +520,12 @@ describe('永續規則', () => {
     expect(stepCycle(s0, Q).hh.goods).toBe(900)
   })
 
-  it('全部關閉時三個欄位皆為 0', () => {
-    expect(SUSTAIN_OFF).toEqual({
-      landCapacity: 0,
-      fixedWorkStamina: 0,
-      spoilagePercent: 0,
-    })
+  it('全部關閉時兩個欄位皆為 0', () => {
+    expect(SUSTAIN_OFF).toEqual({ landCapacity: 0, spoilagePercent: 0 })
   })
 
-  it('建議值:土地承載 150、固定工時 8、存貨腐壞 10', () => {
-    expect(SUSTAIN_RECOMMENDED).toEqual({ landCapacity: 150, fixedWorkStamina: 8, spoilagePercent: 10 })
+  it('建議值:土地承載 150、存貨腐壞 10', () => {
+    expect(SUSTAIN_RECOMMENDED).toEqual({ landCapacity: 150, spoilagePercent: 10 })
   })
 
   it('建議值:預設參數下人口 100 年後仍在,且最後 50 年都在 185 到 225 人之間(實測 198～212)', () => {

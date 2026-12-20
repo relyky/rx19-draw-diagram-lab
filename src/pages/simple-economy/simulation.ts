@@ -10,6 +10,8 @@ export interface SimParams {
   maxStamina: number
   /** 賣體力門檻:體力需大於此值才出售 */
   sellThreshold: number
+  /** 固定工時:每週每人出售的體力上限(只賣超過賣體力門檻的部分);至少 1 */
+  fixedWorkStamina: number
   /** 商品消耗比:每人幾個商品補 1 體力 */
   goodsPerStamina: number
   /** 勞動力產出比:1 勞動力產出幾個商品 */
@@ -23,8 +25,6 @@ export interface SimParams {
   // ── 永續規則:0 = 關閉 ──
   /** 土地承載 K:企業產出 × K ÷ (K + 人口);0 = 關閉 */
   landCapacity: number
-  /** 固定工時:每週固定出售的體力(至少留 1);0 = 關閉(依賣體力門檻賣一半) */
-  fixedWorkStamina: number
   /** 存貨腐壞 %:家戶商品每週損耗此比例;0 = 關閉 */
   spoilagePercent: number
 }
@@ -32,14 +32,12 @@ export interface SimParams {
 /** 永續規則全部關閉。 */
 export const SUSTAIN_OFF = {
   landCapacity: 0,
-  fixedWorkStamina: 0,
   spoilagePercent: 0,
 } as const satisfies Partial<SimParams>
 
 /** 實測可長期穩定人口的一組永續規則(預設其他參數下,第 50 年後人口約在 198–212 人間擺盪)。 */
 export const SUSTAIN_RECOMMENDED = {
   landCapacity: 150,
-  fixedWorkStamina: 8,
   spoilagePercent: 10,
 } as const satisfies Partial<SimParams>
 
@@ -47,6 +45,7 @@ export const DEFAULT_PARAMS: SimParams = {
   initialPopulation: 100,
   maxStamina: 24,
   sellThreshold: 3,
+  fixedWorkStamina: 8,
   goodsPerStamina: 3,
   goodsPerLabor: 8,
   firmGoods: 10000,
@@ -388,13 +387,9 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     hh.goods -= refill * goodsPerRefill
     goodsConsumed += refill * goodsPerRefill
     staminaAfterRefill = hh.stamina
-    if (params.fixedWorkStamina > 0) {
-      // 永續規則:固定工時,飢餓時也照常工作(至少留 1 體力)
-      staminaSent = Math.max(0, Math.min(params.fixedWorkStamina, hh.stamina - 1))
-      hh.stamina -= staminaSent
-    } else if (hh.stamina > params.sellThreshold) {
-      // 賣一半,但只賣超過賣體力門檻的部分,至少留下門檻的體力
-      staminaSent = Math.min(half(hh.stamina), hh.stamina - params.sellThreshold)
+    if (hh.stamina > params.sellThreshold) {
+      // 固定工時,但只賣超過賣體力門檻的部分,至少留下門檻的體力
+      staminaSent = Math.min(params.fixedWorkStamina, hh.stamina - params.sellThreshold)
       hh.stamina -= staminaSent
     }
   }

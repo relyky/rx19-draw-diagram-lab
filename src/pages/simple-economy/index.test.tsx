@@ -141,7 +141,7 @@ describe('SimpleEconomyPage 數量模擬', () => {
     advance(2100)
     expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 2 週')
     const hhMoney = value(nodeState('家戶'), '貨幣')
-    expect(hhMoney).toHaveTextContent(/^54545$/)
+    expect(hhMoney).toHaveTextContent(/^44444$/)
     expect(hhMoney).toHaveClass('se-up')
     expect(value(nodeState('家戶'), '體力')).toHaveClass('se-down')
     expect(value(status(), '貨幣總量')).not.toHaveClass('se-up')
@@ -155,11 +155,11 @@ describe('SimpleEconomyPage 數量模擬', () => {
     advance(1000)
     expect(value(nodeState('家戶'), '貨幣')).toHaveTextContent(/^0$/)
     advance(500)
-    // 返進行約一半:0 → 54545 之間(假時鐘以畫格推進,不是剛好 1500 毫秒)
+    // 返進行約一半:0 → 44444 之間(假時鐘以畫格推進,不是剛好 1500 毫秒)
     const hhMoney = value(nodeState('家戶'), '貨幣')
     const mid = Number(hhMoney.textContent)
-    expect(mid).toBeGreaterThan(40000)
-    expect(mid).toBeLessThan(54545)
+    expect(mid).toBeGreaterThan(30000)
+    expect(mid).toBeLessThan(44444)
     expect(hhMoney).toHaveClass('se-up')
     await user.click(screen.getByRole('button', { name: '暫停' }))
     const frozen = value(nodeState('家戶'), '貨幣').textContent
@@ -182,8 +182,8 @@ describe('SimpleEconomyPage 數量模擬', () => {
     advance(100)
     expect(value(nodeState('家戶'), '體力')).toHaveClass('se-down')
     advance(1400)
-    // 24 − 1 − ceil(23/2)=12,全數成交,沒有退回
-    expect(value(nodeState('家戶'), '體力')).toHaveTextContent(/^11$/)
+    // 24 − 1 − min(固定工時 8, 23 − 門檻 3)=8,全數成交,沒有退回
+    expect(value(nodeState('家戶'), '體力')).toHaveTextContent(/^15$/)
   })
 
   it('家戶節點有體力條,初始為滿', () => {
@@ -245,13 +245,26 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(value(nodeState('家戶'), '人口')).toHaveTextContent(/^7$/)
   })
 
-  it('永續規則一組三個欄位,預設開啟土地承載 K 70,其餘為 0', () => {
+  it('永續規則一組兩個欄位:土地承載 K 預設 70、存貨腐壞預設 0', () => {
     render(<SimpleEconomyPage />)
     const sustain = screen.getByRole('group', { name: '永續規則' })
     const fields = within(sustain).getAllByRole('spinbutton')
-    expect(fields).toHaveLength(3)
-    expect(fields.map((f) => (f as HTMLInputElement).valueAsNumber)).toEqual([70, 0, 0])
+    expect(fields).toHaveLength(2)
+    expect(fields.map((f) => (f as HTMLInputElement).valueAsNumber)).toEqual([70, 0])
     expect(within(sustain).getByLabelText('土地承載 K')).toBeInTheDocument()
+    expect(within(sustain).getByLabelText('存貨每週腐壞 %')).toBeInTheDocument()
+    expect(sustain).toHaveTextContent('建議值:土地承載 150、存貨腐壞 10')
+  })
+
+  it('規則組在賣體力門檻之後有固定工時,預設 8、下限 1', () => {
+    render(<SimpleEconomyPage />)
+    const rule = screen.getByRole('group', { name: '規則' })
+    const fields = within(rule).getAllByRole('spinbutton')
+    const threshold = within(rule).getByLabelText('賣體力門檻')
+    const fixed = within(rule).getByLabelText('固定工時(每週每人出售體力)') as HTMLInputElement
+    expect(fields.indexOf(fixed)).toBe(fields.indexOf(threshold) + 1)
+    expect(fixed.valueAsNumber).toBe(8)
+    expect(fixed.min).toBe('1')
   })
 
   it('模擬參數分成初始值與規則兩組', () => {
@@ -263,7 +276,7 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(within(rule).getByLabelText('最大體力')).toBeInTheDocument()
     expect(within(rule).getByLabelText('勞動力產出比')).toBeInTheDocument()
     expect(within(initial).getAllByRole('spinbutton')).toHaveLength(6)
-    expect(within(rule).getAllByRole('spinbutton')).toHaveLength(4)
+    expect(within(rule).getAllByRole('spinbutton')).toHaveLength(5)
   })
 
   it('企業初始商品可調整,重新開始後生效', async () => {
@@ -299,7 +312,7 @@ describe('SimpleEconomyPage 數量模擬', () => {
     expect(step).toBeEnabled()
     await user.click(step)
     expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 2 週')
-    expect(value(nodeState('家戶'), '貨幣')).toHaveTextContent(/^54545$/)
+    expect(value(nodeState('家戶'), '貨幣')).toHaveTextContent(/^44444$/)
     await user.click(step)
     expect(value(status(), '時間')).toHaveTextContent('第 1 年 Q1 第 3 週')
   })
@@ -394,7 +407,7 @@ describe('SimpleEconomyPage 貨幣分布', () => {
     expect(within(card()).getByRole('tooltip')).toHaveTextContent('開局')
     advance(2100)
     expect(within(card()).getByRole('tooltip')).toHaveTextContent('第 1 年第 1 週')
-    expect(within(card()).getByRole('tooltip')).toHaveTextContent('家戶 54,545')
+    expect(within(card()).getByRole('tooltip')).toHaveTextContent('家戶 44,444')
 
     fireEvent.click(screen.getByRole('button', { name: '暫停' }))
     fireEvent.mouseMove(chart(), { clientX: 44, clientY: 100 })
@@ -476,10 +489,10 @@ describe('SimpleEconomyPage 價格走勢', () => {
     layoutChart()
     fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
     advance(2100)
-    // 銷售 10000 得 50000 → 商品市場 50,000 ÷ 20,000;勞動力出售 1200 得 54545 → 45,455 ÷ 2,200
+    // 銷售 10000 得 50000 → 商品市場 50,000 ÷ 20,000;勞動力出售 800 得 44444 → 55,556 ÷ 1,800
     expect(tip()).toHaveTextContent('第 1 年第 1 週')
     expect(tip()).toHaveTextContent('商品 牌價 2.5000|成交 5.0000|10000')
-    expect(tip()).toHaveTextContent('勞動力 牌價 20.6614|成交 45.4542|1200')
+    expect(tip()).toHaveTextContent('勞動力 牌價 30.8644|成交 55.5550|800')
 
     await user.click(screen.getByRole('button', { name: '重新開始' }))
     layoutChart()
@@ -599,25 +612,26 @@ describe('SimpleEconomyPage 節點每週數值', () => {
     // 往的階段還沒入帳
     expect(lines('商品市場')).toEqual(['買 0｜付 0', '賣 0｜收 0'])
     advance(1100)
-    // 企業賣 10000 商品得 50000;家戶賣 12 體力 × 100 人 = 1200 勞動力得 54545
+    // 企業賣 10000 商品得 50000;家戶賣 8 體力 × 100 人 = 800 勞動力得 round(100000 × 800 ÷ 1800) = 44444
     expect(lines('商品市場')).toEqual(['買 10000｜付 50000', '賣 0｜收 0'])
-    expect(lines('勞動力市場')).toEqual(['買 1200｜付 54545', '賣 0｜收 0'])
+    expect(lines('勞動力市場')).toEqual(['買 800｜付 44444', '賣 0｜收 0'])
   })
 
   it('家戶顯示商品消耗數、企業顯示商品生產數', () => {
     useFakeClock()
     render(<SimpleEconomyPage />)
     advance(6100)
-    // 第 3 週:體力 4 補 20 體力到 24,用 20 × 3 × 100 人商品;1088 勞動力 × 8 × 70 ÷ 170 = 3584
+    // 第 3 週:體力 6→5,商品 9411 夠補 31 份,只需 19 → 補到 24,用 19 × 3 × 100 人 = 5700 商品;
+    // 1024 勞動力 × 8 × 70 ÷ 170 = 3373
     // 企業第 2 週沒有勞動力、產出 0,第 3 週沒有商品可賣,商品市場只有家戶的消費:
-    // 市場 9566 商品 / 104537 貨幣,家戶送 8426 → floor(9566 × 8426 ÷ 112963) = 713,
-    // 付 銀行家捨入(104537 × 713 ÷ 8853) = 8419
-    expect(lines('家戶')).toEqual(['消耗 6000｜補後 24'])
-    expect(lines('企業')).toEqual(['生產 3584'])
-    expect(lines('商品市場')).toEqual(['買 0｜付 0', '賣 713｜收 8419'])
-    // 勞動力市場 1612 / 62035:買入 1200 付 銀行家捨入(62035 × 1200 ÷ 2812) = 26473;
-    // 企業送工資 12501 → floor(2812 × 12501 ÷ 48063) = 731,收 銀行家捨入(35562 × 731 ÷ 2081) = 12492,找零 9
-    expect(lines('勞動力市場')).toEqual(['買 1200｜付 26473', '賣 731｜收 12492'])
+    // 市場 10589 商品 / 94438 貨幣,家戶送 17100 → floor(10589 × 17100 ÷ 111538) = 1623,
+    // 付 銀行家捨入(94438 × 1623 ÷ 8966) = 17095
+    expect(lines('家戶')).toEqual(['消耗 5700｜補後 24'])
+    expect(lines('企業')).toEqual(['生產 3373'])
+    expect(lines('商品市場')).toEqual(['買 0｜付 0', '賣 1623｜收 17095'])
+    // 勞動力市場 1576 / 63453:買入 800 付 銀行家捨入(63453 × 800 ÷ 2376) = 21365;
+    // 企業送工資 12505 → floor(2376 × 12505 ÷ 54593) = 544,收 銀行家捨入(42088 × 544 ÷ 1832) = 12498,找零 7
+    expect(lines('勞動力市場')).toEqual(['買 800｜付 21365', '賣 544｜收 12498'])
   })
 
   it('家戶死亡後停在死亡那週的值', async () => {
@@ -679,13 +693,13 @@ describe('SimpleEconomyPage 節點每週數值', () => {
     // 第 1 週:商品市場 買 0→10000、付 0→50000;賣、收仍為 0
     expect(trends('商品市場')).toEqual(['+', '+', '=', '='])
     advance(4000)
-    // 第 2 週 → 第 3 週:消耗 0→6000、補後升到 24、生產 0→3584
+    // 第 2 週 → 第 3 週:消耗 0→5700、補後 14→24、生產 0→3373
     expect(trends('家戶')).toEqual(['+', '+'])
     expect(trends('企業')).toEqual(['+'])
-    // 商品市場 買 0→0、付 0→0、賣 10434→712、收 54545→8417
+    // 商品市場 買 0→0、付 0→0、賣 9411→1623、收 44438→17095
     expect(trends('商品市場')).toEqual(['=', '=', '-', '-'])
-    // 勞動力市場 買 500→1200、付 8417→26474、賣 1088→731、收 25000→12500
-    expect(trends('勞動力市場')).toEqual(['+', '+', '-', '-'])
+    // 勞動力市場 買 800→800、付 17094→21365、賣 1024→544、收 24991→12498
+    expect(trends('勞動力市場')).toEqual(['=', '+', '-', '-'])
   })
 
   it('家戶死亡後停在死亡那週的顏色', async () => {
@@ -731,17 +745,17 @@ describe('SimpleEconomyPage 流線粗細', () => {
     advance(1500)
     for (const f of FLOWS) expect(width(f.id)).toBe(1.2)
     advance(600)
-    // 第 1 週:銷售 10000 商品得 50000;勞動力出售 1200 得 54545;沒有消費與雇用
+    // 第 1 週:銷售 10000 商品得 50000;勞動力出售 800 得 44444;沒有消費與雇用
     expect(width('r2')).toBe(5)
     expect(width('r1')).toBe(1.2)
     expect(width('r3')).toBe(5)
     expect(width('r4')).toBe(1.2)
-    expect(width('m4')).toBe(5)
-    expect(width('m2')).toBeCloseTo(1.2 + 3.8 * (50000 / 54545), 3)
+    expect(width('m2')).toBe(5)
+    expect(width('m4')).toBeCloseTo(1.2 + 3.8 * (44444 / 50000), 3)
     expect(width('m1')).toBe(1.2)
     expect(width('m3')).toBe(1.2)
     advance(2000)
-    // 第 2 週:企業沒有商品可賣、家戶消費 10434 商品,銷售由最粗變最細、消費由最細變最粗
+    // 第 2 週:企業沒有商品可賣、家戶消費 9411 商品,銷售由最粗變最細、消費由最細變最粗
     expect(width('r2')).toBe(1.2)
     expect(width('r1')).toBe(5)
   })
@@ -791,12 +805,12 @@ describe('SimpleEconomyPage 箭頭隨線寬放大', () => {
     useFakeClock()
     render(<SimpleEconomyPage />)
     advance(2100)
-    // 第 1 週:家戶的所得(m4)最粗 5,工資(m3)無成交最細
+    // 第 1 週:銷貨收入(m2)最粗 5,工資(m3)無成交最細
     expect(arrow('m3')).toBe('translate(374 320) scale(1) translate(-374 -320)')
-    expect(arrow('m4')).toMatch(/scale\(1\.47\d*\)/)
-    fireEvent.click(within(diagram()).getByRole('button', { name: /^家戶的所得：貨幣流/ }))
+    expect(arrow('m2')).toMatch(/scale\(1\.47\d*\)/)
+    fireEvent.click(within(diagram()).getByRole('button', { name: /^銷貨收入：貨幣流/ }))
     // 選取後線寬 6.2,6.2 ÷ 3.4 ≈ 1.82
-    expect(arrow('m4')).toMatch(/scale\(1\.82\d*\)/)
-    expect(flow('m4').style.getPropertyValue('--se-flow-w')).toBe('6.2')
+    expect(arrow('m2')).toMatch(/scale\(1\.82\d*\)/)
+    expect(flow('m2').style.getPropertyValue('--se-flow-w')).toBe('6.2')
   })
 })
