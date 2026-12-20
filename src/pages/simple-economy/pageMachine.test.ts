@@ -170,3 +170,47 @@ describe('pageMachine 糧食與人口走勢歷史', () => {
     expect(history(a)).toBe(h)
   })
 })
+
+describe('pageMachine 商品生產與消耗走勢歷史', () => {
+  const history = (a: ReturnType<typeof start>) => a.getSnapshot().context.goodsHistory
+
+  it('開局一點且兩值皆為 0;2× 下每週都記到', () => {
+    const a = start()
+    expect(history(a)).toEqual([{ cycle: 0, produced: 0, consumed: 0, spoiled: 0 }])
+    a.send({ type: 'SET_SPEED', speed: 2 })
+    a.send({ type: 'TICK', dt: CYCLE_MS * 1.5 })
+    expect(history(a).map((p) => p.cycle)).toEqual([0, 1, 2, 3])
+  })
+
+  it('每週值與節點的「生產」「消耗」一致', () => {
+    const a = start()
+    a.send({ type: 'RESTART', params: { ...DEFAULT_PARAMS, spoilagePercent: 10 } })
+    a.send({ type: 'TICK', dt: CYCLE_MS * 3 })
+    const { sim } = a.getSnapshot().context
+    expect(history(a).at(-1)).toEqual({
+      cycle: sim.cycle,
+      produced: sim.weekly.goodsProduced,
+      consumed: sim.weekly.goodsConsumed,
+      spoiled: sim.weekly.goodsSpoiled,
+    })
+  })
+
+  it('步進記一週;重新開始清空歷史', () => {
+    const a = start()
+    a.send({ type: 'TOGGLE' })
+    a.send({ type: 'STEP' })
+    expect(history(a).map((p) => p.cycle)).toEqual([0, 1])
+    a.send({ type: 'RESTART', params: DEFAULT_PARAMS })
+    expect(history(a).map((p) => p.cycle)).toEqual([0])
+  })
+
+  it('家戶死亡時停在死亡那一週,之後不再新增', () => {
+    const a = start()
+    a.send({ type: 'RESTART', params: { ...DEFAULT_PARAMS, maxStamina: 1, initialPopulation: 1 } })
+    a.send({ type: 'TICK', dt: CYCLE_MS * 3 })
+    expect(history(a).map((p) => p.cycle)).toEqual([0, 1])
+    const h = history(a)
+    a.send({ type: 'TICK', dt: CYCLE_MS * 3 })
+    expect(history(a)).toBe(h)
+  })
+})

@@ -109,10 +109,12 @@ export interface StaminaSteps {
   sent: number
 }
 
-/** 一個交易週期的每週數值(見 GLOSSARY:商品消耗數、商品生產數、補充後體力)。 */
+/** 一個交易週期的每週數值(見 GLOSSARY:商品消耗數、商品腐壞數、商品生產數、補充後體力)。 */
 export interface WeeklyValues {
   /** 家戶補體力吃掉的商品,加上存貨腐壞損耗的商品。 */
   goodsConsumed: number
+  /** 家戶存貨因腐壞而損失的商品,是商品消耗數的一部分;沒開腐壞為 0。 */
+  goodsSpoiled: number
   /** 企業新生產的商品(含土地承載遞減), */
   goodsProduced: number
   /** 家戶補充體力後、送出出售前的每人體力;死亡那週為 0。 */
@@ -127,6 +129,7 @@ export interface WeeklyValues {
 
 const NO_WEEKLY: WeeklyValues = {
   goodsConsumed: 0,
+  goodsSpoiled: 0,
   goodsProduced: 0,
   staminaAfterRefill: 0,
   refillGot: 0,
@@ -401,10 +404,11 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
     }
   }
   // 永續規則:家戶存貨腐壞
+  let goodsSpoiled = 0
   if (params.spoilagePercent > 0) {
-    const spoiled = Math.floor((hh.goods * params.spoilagePercent) / 100)
-    hh.goods -= spoiled
-    goodsConsumed += spoiled
+    goodsSpoiled = Math.floor((hh.goods * params.spoilagePercent) / 100)
+    hh.goods -= goodsSpoiled
+    goodsConsumed += goodsSpoiled
   }
 
   // 企業
@@ -512,6 +516,6 @@ export function stepCycle(state: SimState, params: SimParams): SimState {
       goodsMarket: recordDeals(sale, purchase),
       laborMarket: recordDeals(laborSale, hire),
     },
-    weekly: { goodsConsumed, goodsProduced, staminaAfterRefill, refillGot: refill, refillNeed, famineDeaths },
+    weekly: { goodsConsumed, goodsSpoiled, goodsProduced, staminaAfterRefill, refillGot: refill, refillNeed, famineDeaths },
   }
 }

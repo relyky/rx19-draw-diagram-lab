@@ -748,3 +748,33 @@
 .se-food-key.se-food-year {
   border-top-style: dotted;
 }
+
+/* ── 商品生產與消耗走勢:沿用貨幣分布的企業、家戶配色;兩條實線共用左軸 ── */
+.se-goods-produced {
+  --se-goods: var(--se-money-firm);
+}
+.se-goods-consumed {
+  --se-goods: var(--se-money-hh);
+}
+.se-goods-line {
+  fill: none;
+  stroke: var(--se-goods);
+  stroke-width: 1.5;
+}
+.se-goods-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+  background: var(--se-goods);
+}
+/* 圖例:以一段實線示意 */
+.se-goods-key {
+  display: inline-block;
+  width: 18px;
+  margin-right: 6px;
+  vertical-align: 3px;
+  border-top: 2px solid var(--se-goods);
+}

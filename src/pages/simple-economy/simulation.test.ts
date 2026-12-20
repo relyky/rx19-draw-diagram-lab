@@ -567,6 +567,7 @@ describe('stepCycle 商品消耗數與商品生產數', () => {
   it('初始狀態皆為 0', () => {
     expect(initialState(P).weekly).toEqual({
       goodsConsumed: 0,
+      goodsSpoiled: 0,
       goodsProduced: 0,
       staminaAfterRefill: 0,
       refillGot: 0,
@@ -618,6 +619,27 @@ describe('stepCycle 商品消耗數與商品生產數', () => {
     // 補體力 5,剩 1000 腐壞 100
     const s = stepCycle(stateWith({ hh: { stamina: 24, goods: 1005 } }), Q)
     expect(s.weekly.goodsConsumed).toBe(105)
+  })
+
+  it('商品腐壞數:存貨因腐壞而損失的商品;商品消耗數 = 補體力消耗 + 商品腐壞數', () => {
+    const Q: SimParams = { ...P, spoilagePercent: 10 }
+    // 補體力 5,剩 1000 腐壞 100
+    const s = stepCycle(stateWith({ hh: { stamina: 24, goods: 1005 } }), Q)
+    expect(s.weekly.goodsSpoiled).toBe(100)
+    expect(s.weekly.goodsConsumed).toBe(5 + 100)
+  })
+
+  it('商品腐壞數:沒開腐壞時為 0', () => {
+    const s = stepCycle(stateWith({ hh: { stamina: 24, goods: 1005 } }), P)
+    expect(s.weekly.goodsSpoiled).toBe(0)
+  })
+
+  it('商品腐壞數:死亡那週沒有補體力,消耗只剩腐壞', () => {
+    const Q: SimParams = { ...P, spoilagePercent: 10 }
+    const s = stepCycle(stateWith({ hh: { stamina: 1, goods: 1000 } }), Q)
+    expect(s.dead).toBe(true)
+    expect(s.weekly.goodsSpoiled).toBe(100)
+    expect(s.weekly.goodsConsumed).toBe(100)
   })
 
   it('商品生產數:勞動力 × 勞動力產出比', () => {

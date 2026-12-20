@@ -601,6 +601,84 @@ describe('SimpleEconomyPage 糧食與人口走勢', () => {
   })
 })
 
+describe('SimpleEconomyPage 商品生產與消耗走勢', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  const card = () => screen.getByRole('region', { name: '商品生產與消耗走勢' })
+  const chart = () => within(card()).getByRole('img')
+  const tip = () => within(card()).getByRole('tooltip')
+  const nodeLine = (title: string) =>
+    within(diagram()).getByRole('button', { name: `${title}：節點` }).querySelector('.se-node-sub')?.textContent ?? ''
+  /** jsdom 沒有版面:讓圖的螢幕寬度等於 viewBox 寬度,clientX 即 viewBox x。 */
+  function layoutChart() {
+    vi.spyOn(chart(), 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 720, height: 240 }))
+  }
+
+  it('卡片位於糧食與人口走勢之後、價格走勢之前;兩條線、Y 軸從 0 開始', () => {
+    render(<SimpleEconomyPage />)
+    expect(within(card()).getByRole('heading', { name: '商品生產與消耗走勢' })).toBeInTheDocument()
+    const food = screen.getByRole('region', { name: '糧食與人口走勢' })
+    const price = screen.getByRole('region', { name: '價格走勢' })
+    expect(food.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(card().compareDocumentPosition(price) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(chart().querySelectorAll('path.se-goods-line')).toHaveLength(2)
+    expect(chart().querySelector('.se-money-axis text')?.textContent).toBe('0')
+  })
+
+  it('圖例與 aria-label 列出最新一週的生產與消耗', () => {
+    render(<SimpleEconomyPage />)
+    expect(chart()).toHaveAccessibleName('商品生產與消耗走勢:企業生產 0、家戶消耗 0')
+    const legend = within(card()).getByRole('list', { name: '圖例' })
+    expect(within(legend).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['企業生產 0', '家戶消耗 0'])
+  })
+
+  it('hover 顯示參考線與該週的生產、消耗,與節點顯示一致;移出後消失', () => {
+    useFakeClock()
+    render(<SimpleEconomyPage />)
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 52, clientY: 100 })
+    expect(tip()).toHaveTextContent('開局')
+    expect(tip()).toHaveTextContent('生產 0')
+    expect(tip()).toHaveTextContent('消耗 0')
+    expect(tip()).not.toHaveTextContent('腐壞')
+    expect(chart().querySelector('.se-goods-cursor')).not.toBeNull()
+
+    advance(6100)
+    fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
+    expect(tip()).toHaveTextContent('第 1 年第 3 週')
+    const produced = nodeLine('企業').replace('生產 ', '')
+    const consumed = nodeLine('家戶').match(/消耗 (\d+)/)?.[1]
+    expect(Number(produced)).toBeGreaterThan(0)
+    expect(tip()).toHaveTextContent(`生產 ${produced}`)
+    expect(tip()).toHaveTextContent(`消耗 ${consumed}`)
+    expect(chart()).toHaveAccessibleName(`商品生產與消耗走勢:企業生產 ${produced}、家戶消耗 ${consumed}`)
+
+    fireEvent.mouseLeave(chart())
+    expect(within(card()).queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(chart().querySelector('.se-goods-cursor')).toBeNull()
+  })
+
+  it('開啟存貨腐壞時,提示框在消耗後附註腐壞;暫停後仍可 hover', async () => {
+    useFakeClock()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<SimpleEconomyPage />)
+    const spoilage = screen.getByLabelText('存貨每週腐壞 %')
+    await user.clear(spoilage)
+    await user.type(spoilage, '10')
+    await user.click(screen.getByRole('button', { name: '重新開始' }))
+    advance(6100)
+    fireEvent.click(screen.getByRole('button', { name: '暫停' }))
+    layoutChart()
+    fireEvent.mouseMove(chart(), { clientX: 700, clientY: 100 })
+    expect(tip()).toHaveTextContent('第 1 年第 3 週')
+    const consumed = nodeLine('家戶').match(/消耗 (\d+)/)?.[1]
+    expect(tip().textContent).toMatch(new RegExp(`消耗 ${consumed}\\(腐壞 [1-9]\\d*\\)`))
+  })
+})
+
 describe('SimpleEconomyPage 節點每週數值', () => {
   afterEach(() => {
     vi.useRealTimers()

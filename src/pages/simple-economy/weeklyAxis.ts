@@ -1,6 +1,6 @@
 /**
  * 逐週歷史圖共用的時間軸:X 軸固定 5 年寬、年度刻度、游標對應的週、每一點的週次標示。
- * 貨幣分布(§7.2)與價格走勢(§7.1)共用。
+ * 價格走勢(§7.1)、貨幣分布(§7.2)、糧食與人口走勢(§7.3)、商品生產與消耗走勢(§7.4)共用。
  */
 import { scaleLinear } from 'd3-scale'
 import { CYCLES_PER_YEAR, KEPT_YEARS, timeOf } from './simulation'
